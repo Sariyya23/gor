@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Gör</title>
+<style>
+  :root { --y:#FFD400; --k:#000; --w:#fff; --r:#FF3B30; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--k); color:var(--w); overflow:hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+
+  /* Canlı kamera bütün ekranı tutur */
+  video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .4s; }
+  body.on video { opacity:.55; }
+
+  /* ORTADAKI BÖYÜK NÖQTƏ */
+  #dot { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(78vw,78vh); height:min(78vw,78vh); border-radius:50%; border:none;
+    background:var(--y); color:var(--k); font-size:clamp(34px,10vw,64px); font-weight:900; letter-spacing:2px;
+    box-shadow:0 0 0 10px rgba(255,212,0,.25), 0 0 60px rgba(255,212,0,.35); }
+  #dot:focus-visible { outline:6px solid #4da3ff; outline-offset:8px; }
+  body.on #dot { background:rgba(0,0,0,.55); color:var(--y); border:8px solid var(--y);
+    width:min(46vw,46vh); height:min(46vw,46vh); font-size:clamp(22px,6vw,36px);
+    animation:pulse 2s ease-in-out infinite; }
+  body.danger #dot { border-color:var(--r); color:var(--r); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 22px rgba(255,212,0,.15); } }
+  @media (prefers-reduced-motion: reduce) { body.on #dot { animation:none; } }
+
+  /* Görən köməkçi üçün: deyilən sözlər ekranda */
+  #caption { position:fixed; left:0; right:0; bottom:0; padding:14px 16px 22px; font-size:20px; font-weight:700;
+    line-height:1.35; background:linear-gradient(transparent, rgba(0,0,0,.9) 30%); min-height:90px; }
+  #settingsBtn { position:fixed; top:12px; right:12px; width:56px; height:56px; border-radius:50%;
+    border:2px solid #888; background:rgba(0,0,0,.6); color:#ddd; font-size:26px; }
+
+  dialog { margin:auto; width:min(560px,94vw); max-height:92dvh; overflow:auto; background:#111; color:var(--w);
+    border:3px solid var(--y); border-radius:18px; padding:20px; }
+  dialog::backdrop { background:rgba(0,0,0,.88); }
+  dialog h2 { font-size:28px; margin-bottom:8px; color:var(--y); }
+  dialog label { display:block; font-size:20px; font-weight:700; margin:14px 0 6px; }
+  dialog input, dialog select { width:100%; font-size:20px; padding:12px; border-radius:10px; border:2px solid #666;
+    background:#000; color:var(--w); }
+  dialog small { display:block; color:#bbb; font-size:15px; margin-top:6px; line-height:1.4; }
+  .row { display:flex; gap:10px; margin-top:20px; }
+  .row button, #testVoice { flex:1; font-size:21px; font-weight:800; padding:14px; border-radius:12px; border:none; }
+  #testVoice { width:100%; margin-top:10px; background:#333; color:var(--w); }
+  #saveBtn { background:var(--y); color:var(--k); }
+  #closeBtn { background:#333; color:var(--w); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+</head>
+<body>
+
+<video id="video" playsinline webkit-playsinline muted autoplay aria-hidden="true"></video>
+
+<button id="dot" aria-label="Başla. Arxa kameranı açmaq üçün toxunun.">BAŞLA</button>
+
+<div id="caption" aria-hidden="true">Ekranın ortasındakı sarı dairəyə toxunun.</div>
+<button id="settingsBtn" aria-label="Ayarlar. Görən köməkçi üçün.">⚙</button>
+
+<div id="live" class="sr" aria-live="assertive"></div>
+<canvas id="canvas" hidden></canvas>
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <h2 id="setTitle">Ayarlar</h2>
+  <small>Bu bölməni bir dəfə görən köməkçi doldurur.</small>
+
+  <label for="apiKey">Claude API açarı</label>
+  <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <small>Açar yalnız bu telefonda saxlanılır. Onu heç kimlə paylaşmayın.</small>
+
+  <label for="model">Süni intellekt modeli</label>
+  <select id="model">
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (ən sürətli, canlı təsvir üçün tövsiyə olunur)</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (daha dəqiq, bir az yavaş)</option>
+  </select>
+
+  <label for="voiceSel">Səs</label>
+  <select id="voiceSel"></select>
+  <small id="voiceNote"></small>
+  <button id="testVoice" type="button">🔊 Səsi yoxla</button>
+
+  <label for="rate">Danışıq sürəti</label>
+  <select id="rate">
+    <option value="0.8">Yavaş</option>
+    <option value="1">Normal</option>
+    <option value="1.2">Sürətli</option>
+    <option value="1.4">Çox sürətli</option>
+  </select>
+
+  <label for="pace">Nə qədər tez-tez danışsın</label>
+  <select id="pace">
+    <option value="1500">Fasiləsiz</option>
+    <option value="3000">Normal</option>
+    <option value="6000">Az-az</option>
+  </select>
+  <small>Canlı təsvir hər bir neçə saniyədən bir Claude-a sorğu göndərir. Bu, internet və API xərci tələb edir.</small>
+
+  <div class="row">
+    <button id="saveBtn" type="button">Yadda saxla</button>
+    <button id="closeBtn" type="button">Bağla</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+/* ===================== AYARLAR ===================== */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("gor_" + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("gor_" + k, v); } catch {} }
+};
+const cfg = {
+  apiKey:   store.get("apiKey", ""),
+  model:    store.get("model2", "claude-haiku-5-5"),
+  rate:     parseFloat(store.get("rate", "1")),
+  pace:     parseInt(store.get("pace", "3000"), 10),
+  voiceURI: store.get("voiceURI", "")
+};
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), caption = $("caption"), live = $("live"), dot = $("dot");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
+
+/* ===================== SƏS ===================== */
+const hasTTS = "speechSynthesis" in window;
+let voice = null, speakingUrgent = false;
+const allVoices = () => hasTTS ? speechSynthesis.getVoices() : [];
+const isAz = v => /^az/i.test(v.lang) || /azerbaijan|azərbaycan|babek|banu/i.test(v.name);
+const isTr = v => /^tr/i.test(v.lang);
+
+function pickVoice() {
+  const vs = allVoices();
+  voice = vs.find(v => v.voiceURI === cfg.voiceURI) || vs.find(isAz) || vs.find(isTr) || null;
+  fillVoiceList();
+}
+if (hasTTS) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+/* Azərbaycan səsi yoxdursa, türk səsi ə, x, q hərflərini daha düzgün desin */
+function adaptForVoice(t) {
+  if (voice && isAz(voice)) return t;
+  return t.replace(/ə/g,"e").replace(/Ə/g,"E").replace(/x/g,"h").replace(/X/g,"H").replace(/q/g,"g").replace(/Q/g,"G");
+}
+function speak(text, { urgent = false } = {}) {
+  if (!text) return;
+  caption.textContent = text;
+  live.textContent = text;
+  if (!hasTTS) return;
+  if (urgent) speechSynthesis.cancel();
+  else if (speakingUrgent && speechSynthesis.speaking) return;
+  const u = new SpeechSynthesisUtterance(adaptForVoice(text));
+  if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "tr-TR";
+  u.rate = cfg.rate;
+  speakingUrgent = urgent;
+  u.onend = u.onerror = () => { speakingUrgent = false; };
+  speechSynthesis.speak(u);
+}
+const isSpeaking = () => hasTTS && (speechSynthesis.speaking || speechSynthesis.pending);
+
+function fillVoiceList() {
+  const sel = $("voiceSel"); if (!sel) return;
+  const vs = allVoices(), good = vs.filter(isAz).concat(vs.filter(isTr));
+  sel.innerHTML = "";
+  sel.add(new Option("Avtomatik seçim", ""));
+  for (const v of good) sel.add(new Option(`${v.name} (${isAz(v) ? "Azərbaycan dili" : "türk dili"})`, v.voiceURI));
+  sel.value = good.some(v => v.voiceURI === cfg.voiceURI) ? cfg.voiceURI : "";
+  $("voiceNote").textContent = vs.some(isAz)
+    ? "Telefonunuzda Azərbaycan dilində səs var."
+    : "Telefonunuzda Azərbaycan dilində səs tapılmadı. Türk səsi istifadə olunur, ə, x və q hərfləri ona uyğunlaşdırılır.";
+}
+
+/* ===================== ARXA KAMERA ===================== */
+let stream = null;
+const BACK_RE = /back|rear|environment|arxa|arka|задн|후면|後/i;
+const FRONT_RE = /front|user|selfie|ön|передн|전면|前|facetime/i;
+const RES = { width: { ideal: 1280 }, height: { ideal: 720 } };
+
+function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; }
+async function openWith(c) {
+  stopCamera();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: c });
+  video.srcObject = stream; video.muted = true;
+  await video.play();
+  await new Promise(r => { if (video.videoWidth) r(); else video.onloadedmetadata = () => r(); setTimeout(r, 1500); });
+  return stream.getVideoTracks()[0];
+}
+function isBack(track) {
+  const s = track.getSettings ? track.getSettings() : {};
+  if (s.facingMode) return s.facingMode === "environment";
+  if (BACK_RE.test(track.label)) return true;
+  if (FRONT_RE.test(track.label)) return false;
+  return null;
+}
+async function openBackCamera() {
+  if (!window.isSecureContext) throw Object.assign(new Error(), { name: "InsecureContext" });
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error(), { name: "NoSupport" });
+  let track;
+  try { track = await openWith({ ...RES, facingMode: { exact: "environment" } }); }
+  catch (e) {
+    if (e.name === "NotAllowedError" || e.name === "SecurityError") throw e;
+    track = await openWith({ ...RES, facingMode: "environment" });
+  }
+  if (isBack(track) === false) {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && BACK_RE.test(d.label));
+    if (cams.length) track = await openWith({ ...RES, deviceId: { exact: cams[cams.length - 1].deviceId } });
+  }
+  track.onended = () => { if (running) openBackCamera().catch(() => {}); };
+  return track;
+}
+function cameraErrorText(e) {
+  switch (e && e.name) {
+    case "InsecureContext": return "Kamera açıla bilmir, çünki səhifə təhlükəsiz ünvanda açılmayıb. Proqramı https ilə başlayan ünvanda, Chrome və ya Safari brauzerində açın.";
+    case "NoSupport": return "Bu brauzer kameranı dəstəkləmir. Proqramı Chrome və ya Safari brauzerində açın.";
+    case "NotAllowedError": case "SecurityError": return "Kameraya icazə verilmədi. Brauzerin ayarlarında bu sayt üçün kameraya icazə verin və yenidən toxunun.";
+    case "NotFoundError": case "OverconstrainedError": return "Telefonda kamera tapılmadı.";
+    case "NotReadableError": case "AbortError": return "Kamera başqa proqram tərəfindən istifadə olunur. Digər proqramları bağlayıb yenidən toxunun.";
+    default: return "Kamera açılmadı. Səhifəni yeniləyib yenidən toxunun.";
+  }
+}
+function grabFrame(maxW = 960) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw) return null;
+  const s = Math.min(1, maxW / vw);
+  canvas.width = Math.round(vw * s); canvas.height = Math.round(vh * s);
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
+}
+
+let wakeLock = null;
+async function keepAwake() { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !running) return;
+  keepAwake();
+  const t = stream && stream.getVideoTracks()[0];
+  if (!t || t.readyState === "ended") { try { await openBackCamera(); } catch (e) { speak(cameraErrorText(e), { urgent: true }); } }
+});
+
+/* ===================== CANLI SÜNİ İNTELLEKT TƏSVİRİ ===================== */
+const SYSTEM_PROMPT = `You are "Gör", the live eyes of a blind person walking in Azerbaijan.
+You receive frames from the BACK camera of their phone, held at chest height, pointing where they walk.
+Every few seconds you get a new frame plus what you already said. You speak to them continuously, like a calm guide walking next to them.
+
+LANGUAGE — MOST IMPORTANT:
+- Speak ONLY natural, everyday Azerbaijani (Latin script), the way people speak in Baku. Perfect orthography (ə, ı, ö, ü, ğ, ş, ç, x, q) and correct suffixes.
+- NEVER use Turkish words or Turkish spelling: "maşın" (not araba), "tərəf" (not taraf), "diqqət" (not dikkat), "pilləkən" (not merdiven), "səki" (not kaldırım), "addım" (not adım), "piyada keçidi" (not yaya geçidi), "dayanacaq" (not durak), "çuxur" (not çukur), "dirək" (not direk), "qapı" (not kapı), "lövhə" (not tabela), "mağaza" (not dükkan), "indi" (not şimdi), "var" / "yoxdur" (not değil).
+- Polite "siz" form: "qarşınızda", "sağınızda", "solunuzda", "ehtiyatlı olun".
+- Good examples: "Diqqət! Düz qarşınızda dirək var, təxminən iki addım." / "Sağınızda bir mağaza var, lövhədə «Aptek» yazılıb." / "Yol açıqdır, səki düz gedir." / "Solunuzdan bir maşın keçir."
+
+WHAT TO SAY:
+- Safety first. If there is a danger, say it FIRST, starting with "Diqqət!".
+- Then the most useful new thing: path ahead, obstacles, people, vehicles, animals, doors, stairs, curbs, holes, poles, trees, low branches, and readable signs (read the sign text exactly; if not in Azerbaijani, give its meaning).
+- Directions: "düz qarşınızda", "bir az sağda", "sağınızda", "bir az solda", "solunuzda", "başınız hündürlüyündə", "ayağınızın altında". Distance in steps ("təxminən 3 addım") or metres.
+- Maximum 2 short sentences per frame. No greetings, no markdown, no emojis.
+- DO NOT repeat what you already said unless it got closer or more dangerous. If nothing important changed, return an empty speech "".
+- NEVER invent. If unsure: "dəqiq görə bilmirəm". If the frame is dark, blurry or covered: say so once and how to hold the phone.
+- Traffic light or crosswalk: say the light colour only if clearly visible, and always add "Keçməzdən əvvəl ətrafı dinləyin."
+
+Return ONLY JSON: {"danger":"none"|"low"|"high","speech":"<Azerbaijani text or empty>"}
+"high" = something that can hurt them within a few steps.`;
+
+let running = false, aiCtrl = null, history = [], lastNetErr = 0;
+
+async function describeFrame() {
+  const img = grabFrame();
+  if (!img) return;
+  aiCtrl = new AbortController();
+  const timer = setTimeout(() => aiCtrl.abort(), 20000);
+  try {
+    const said = history.length ? history.map(h => "- " + h).join("\n") : "(hələ heç nə)";
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal: aiCtrl.signal,
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": cfg.apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: cfg.model, max_tokens: 220, system: SYSTEM_PROMPT,
+        messages: [{ role: "user", content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
+          { type: "text", text: "Already said (do not repeat):\n" + said + "\n\nNew frame. What should the person hear now?" }
+        ]}]
+      })
+    });
+    if (res.status === 401) { stopAll(); speak("API açarı yanlışdır. Görən köməkçi ayarlardan açarı yoxlamalıdır.", { urgent: true }); return; }
+    if (res.status === 429) { await sleep(4000); return; }
+    if (!res.ok) throw new Error("http");
+    const data = await res.json();
+    if (!running) return;
+    const raw = (data.content || []).map(c => c.text || "").join("").trim();
+    let danger = "none", text = raw;
+    try { const m = raw.match(/\{[\s\S]*\}/); const o = JSON.parse(m ? m[0] : raw); danger = o.danger || "none"; text = (o.speech || "").trim(); } catch {}
+    if (!text) return;
+    history.push(text); if (history.length > 5) history.shift();
+    document.body.classList.toggle("danger", danger === "high");
+    if (danger === "high") { vibrate([300, 100, 300]); speak(text, { urgent: true }); }
+    else speak(text);
+  } catch (e) {
+    if (!running) return;
+    if (Date.now() - lastNetErr > 30000) {
+      lastNetErr = Date.now();
+      speak("İnternet bağlantısı zəifdir. Hələlik yalnız yaxın maneələr barədə xəbər verəcəyəm.");
+    }
+    await sleep(3000);
+  } finally { clearTimeout(timer); aiCtrl = null; }
+}
+
+let aiLoopActive = false;
+async function aiLoop() {
+  if (aiLoopActive) return;
+  aiLoopActive = true;
+  try { while (running) {
+    if (!cfg.apiKey) return;
+    const t0 = Date.now();
+    while (running && isSpeaking() && Date.now() - t0 < 9000) await sleep(150);  // sözünü bitirsin
+    if (!running) return;
+    const start = Date.now();
+    await describeFrame();
+    const wait = cfg.pace - (Date.now() - start);
+    if (wait > 0) await sleep(wait);
+  } } finally { aiLoopActive = false; }
+}
+
+/* ===================== SÜRƏTLİ YERLİ XƏBƏRDARLIQ (internetsiz) ===================== */
+const AZ = { person: "insan", bicycle: "velosiped", car: "maşın", motorcycle: "motosiklet", bus: "avtobus",
+  truck: "yük maşını", dog: "it", cat: "pişik", horse: "at", cow: "inək", sheep: "qoyun", bench: "skamya",
+  chair: "stul", "fire hydrant": "yanğın kranı", "potted plant": "gül dibçəyi", suitcase: "çamadan" };
+const VEHICLES = new Set(["car", "bus", "truck", "motorcycle", "bicycle"]);
+const DIRS = { left: { at: "Solunuzda", from: "Sol tərəfdən" }, center: { at: "Düz qarşınızda", from: "Qarşıdan" }, right: { at: "Sağınızda", from: "Sağ tərəfdən" } };
+let detector = null, detectTimer = null;
+const lastSaid = {}, prevArea = {};
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+  });
+}
+async function loadDetector() {
+  if (detector) return;
+  await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");
+  await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+  detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+}
+async function detectLoop() {
+  if (!running || !detector) return;
+  try {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (vw) {
+      const preds = await detector.detect(video, 10, 0.55);
+      const now = performance.now(), big = {};
+      for (const p of preds) {
+        const [x, y, w, h] = p.bbox, area = (w * h) / (vw * vh);
+        if (!big[p.class] || area > big[p.class].area) big[p.class] = { area, hr: h / vh, cx: (x + w / 2) / vw };
+      }
+      for (const [cls, b] of Object.entries(big)) {
+        const name = AZ[cls]; if (!name) continue;
+        const D = DIRS[b.cx < 0.33 ? "left" : b.cx > 0.67 ? "right" : "center"];
+        const prev = prevArea[cls];
+        const approaching = VEHICLES.has(cls) && prev && now - prev.t < 1500 && b.area > 0.03 && b.area / prev.area > 1.3;
+        prevArea[cls] = { area: b.area, t: now };
+        let text = null, key = null;
+        if (approaching) { text = `Diqqət! ${D.from} ${name} yaxınlaşır!`; key = cls + "gelir"; }
+        else if (b.hr > 0.65 || b.area > 0.35) { text = `Diqqət! ${D.at} ${name} var, çox yaxındır!`; key = cls + D.at; }
+        if (text && now - (lastSaid[key] || 0) > 3000) {
+          lastSaid[key] = now;
+          vibrate([400]);
+          document.body.classList.add("danger");
+          speak(text, { urgent: true });
+          history.push(text); if (history.length > 5) history.shift();
+          break;
+        }
+      }
+    }
+  } catch {}
+  detectTimer = setTimeout(detectLoop, 350);
+}
+
+/* ===================== BAŞLAT / DAYANDIR ===================== */
+let firstRun = true;
+async function startAll() {
+  speak("Kamera açılır.", { urgent: true });  // iPhone-da səsi aktivləşdirir
+  try { await openBackCamera(); }
+  catch (e) { speak(cameraErrorText(e), { urgent: true }); return; }
+  running = true; history = [];
+  document.body.classList.add("on");
+  dot.textContent = "DAYANDIR";
+  dot.setAttribute("aria-label", "Gör işləyir. Dayandırmaq üçün toxunun.");
+  keepAwake();
+
+  let intro = "Gör işləyir. Telefonu sinə hündürlüyündə tutun, arxa kamera irəliyə baxsın. Dayandırmaq üçün ekranın ortasına yenidən toxunun.";
+  if (firstRun) intro += " Xatırladıram: Gör yalnız köməkçidir, ağ əsanızı həmişə özünüzlə götürün.";
+  if (!cfg.apiKey) intro += " Ətraflı təsvir üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız yaxın maneələr barədə xəbər verəcəyəm.";
+  firstRun = false;
+  speak(intro);
+
+  loadDetector().then(() => { if (running) detectLoop(); }).catch(() => {});
+  aiLoop();
+}
+function stopAll() {
+  running = false;
+  clearTimeout(detectTimer);
+  if (aiCtrl) { const c = aiCtrl; aiCtrl = null; c.abort(); }
+  stopCamera();
+  document.body.classList.remove("on", "danger");
+  dot.textContent = "BAŞLA";
+  dot.setAttribute("aria-label", "Başla. Arxa kameranı açmaq üçün toxunun.");
+  try { wakeLock && wakeLock.release(); } catch {}
+}
+dot.addEventListener("click", () => {
+  vibrate(80);
+  if (running) { stopAll(); speak("Gör dayandırıldı.", { urgent: true }); }
+  else startAll();
+});
+
+/* ===================== AYARLAR PƏNCƏRƏSİ ===================== */
+const dlg = $("settings");
+$("settingsBtn").onclick = () => {
+  $("apiKey").value = cfg.apiKey; $("model").value = cfg.model;
+  $("rate").value = String(cfg.rate); $("pace").value = String(cfg.pace);
+  fillVoiceList(); dlg.showModal();
+};
+$("testVoice").onclick = () => {
+  const uri = $("voiceSel").value;
+  voice = allVoices().find(v => v.voiceURI === uri) || allVoices().find(isAz) || allVoices().find(isTr) || null;
+  speak("Salam! Bu, Gör proqramının səsidir. Diqqət! Düz qarşınızda pilləkən var, təxminən üç addım.", { urgent: true });
+};
+$("closeBtn").onclick = () => { pickVoice(); dlg.close(); };
+$("saveBtn").onclick = () => {
+  cfg.apiKey = $("apiKey").value.trim(); cfg.model = $("model").value;
+  cfg.rate = parseFloat($("rate").value); cfg.pace = parseInt($("pace").value, 10); cfg.voiceURI = $("voiceSel").value;
+  store.set("apiKey", cfg.apiKey); store.set("model2", cfg.model); store.set("rate", cfg.rate);
+  store.set("pace", cfg.pace); store.set("voiceURI", cfg.voiceURI);
+  pickVoice(); dlg.close();
+  speak("Ayarlar yadda saxlanıldı.", { urgent: true });
+  if (running && cfg.apiKey) aiLoop();
+};
+</script>
+</body>
+</html>
