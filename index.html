@@ -475,6 +475,8 @@ WHAT TO SAY:
   * CUPBOARDS / WARDROBES (şkaf), shelves, cabinets, fridges: "Sağınızda şkaf var, təxminən 1 addım."
   * VEHICLES — moving or parked cars, buses, motorcycles, bicycles, scooters: "Solunuzda park edilmiş maşın var."
   * ROAD AND PAVEMENT PROBLEMS — holes, open manholes, broken or uneven pavement, curbs, steps, stairs, puddles, ice, construction, barriers, poles, trees, low branches.
+- APPROACHING: you often get a PREVIOUS frame and a CURRENT frame. Compare them. If the person is getting closer to a wall, door, cupboard, vehicle, stairs or a road problem (it looks bigger / nearer in the current frame), warn them clearly, for example:
+  "Diqqət! Divara yaxınlaşırsınız, təxminən 2 addım qalıb." / "Qapıya yaxınlaşırsınız, qapı düz qarşınızdadır, təxminən 3 addım." / "Diqqət! Qarşıda çuxur var, yaxınlaşırsınız, təxminən 2 addım." Within 2 steps of a wall or obstacle use danger "high" and say "dayanın".
 - Repeating: do not repeat the same sentence, BUT do report the same obstacle again if it is still in the path and got at least 1 step closer, or if it is within 2 steps.
 - If the path ahead is clear and nothing new is visible, return empty speech "".
 
@@ -486,12 +488,20 @@ Return ONLY JSON: {"danger":"none"|"low"|"high","speech":"<Azerbaijani text or e
 let liveOn = false, saidLog = [], lastNetErr = 0, taskBusy = false, firstRun = true;
 function remember(t) { saidLog.push(t); if (saidLog.length > 5) saidLog.shift(); }
 
+let prevFrame = null, prevFrameT = 0;
 async function describeFrame() {
   const img = grabFrame(); if (!img) return;
   const said = saidLog.length ? saidLog.map(h => "- " + h).join("\n") : "(hələ heç nə)";
+  const content = [];
+  const age = (Date.now() - prevFrameT) / 1000;
+  if (prevFrame && age < 12) {
+    content.push({ type: "text", text: `PREVIOUS frame (about ${Math.round(age)} seconds earlier):` }, imgPart(prevFrame),
+                 { type: "text", text: "CURRENT frame:" });
+  }
+  content.push(imgPart(img), { type: "text", text: "Already said (do not repeat word for word):\n" + said + "\n\nWhat should the person hear now?" });
+  prevFrame = img; prevFrameT = Date.now();
   try {
-    const raw = await callClaude({ system: SEE_SYSTEM, maxTokens: 220, userContent: [imgPart(img),
-      { type: "text", text: "Already said (do not repeat):\n" + said + "\n\nNew frame. What should the person hear now?" }] });
+    const raw = await callClaude({ system: SEE_SYSTEM, maxTokens: 220, userContent: content });
     if (!liveOn || taskBusy || listening || finding) return;
     const o = parseJSON(raw) || { danger: "none", speech: raw };
     const text = clean(o.speech);
@@ -535,15 +545,16 @@ async function startLive() {
       " Ekranın ən aşağısındakı geniş düymə ilə mənə sual verə bilərsiniz. Yuxarıda, soldan sağa: Oxu, Tap, Təcili kömək və Ayarlar düymələri var.";
     firstRun = false;
   }
-  if (!cfg.apiKey) intro += " Diqqət: API açarı daxil edilməyib. Qapı, divar, şkaf, pilləkən və çuxurları görmək üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız insan, maşın, heyvan və mebel barədə xəbər verəcəyəm.";
+  if (!cfg.apiKey) intro += " Diqqət: API açarı daxil edilməyib. Qapı, divar, şkaf, pilləkən və çuxurları görmək üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik insan, maşın, heyvan və mebel barədə, bir də qarşıdakı maneəyə sürətlə yaxınlaşanda xəbər verəcəyəm.";
   speak(intro, { urgent: true });
   loadDetector().then(() => { if (liveOn) { speak("Maneələri tanıma hazırdır."); startDetectLoop(); } })
                 .catch(() => speak("Maneələri tanıyan model yüklənmədi. İnternet bağlantısını yoxlayın."));
+  startLoom();
   liveAI = !!cfg.apiKey;
   if (liveAI) aiLoop();
 }
 function stopLive() {
-  liveOn = false; liveAI = false;
+  liveOn = false; liveAI = false; stopLoom(); prevFrame = null;
   document.body.classList.remove("live", "danger");
   dot.textContent = "BAŞLA";
   dot.setAttribute("aria-label", "Başla. Canlı rejimi açmaq üçün toxunun.");
@@ -690,6 +701,85 @@ function avoidStep(seen, now) {
     break;
   }
 }
+
+/* ----- Yaxınlaşma detektoru (internetsiz): qarşıdakı səth sürətlə böyüyürsə — divar, qapı, şkaf və ya başqa maneəyə yaxınlaşırsınız ----- */
+const LW = 80, LH = 60;
+const lc = document.createElement("canvas"); lc.width = LW; lc.height = LH;
+const lx = lc.getContext("2d", { willReadFrequently: true });
+const frameBuf = [];               // son kadrlar: {g, t}
+let loomTimer = null, loomHits = 0, lastLoomSay = 0, lastFlatSay = 0, flatSince = 0;
+
+function grayFrame() {
+  lx.drawImage(video, 0, 0, LW, LH);
+  const d = lx.getImageData(0, 0, LW, LH).data, g = new Float32Array(LW * LH);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+  return g;
+}
+/* İndiki kadr əvvəlkinin sc dəfə böyüdülmüş və (dx, dy) qədər sürüşmüş halına nə qədər oxşayır */
+function sadAt(prev, cur, sc, dx, dy) {
+  const cx = LW / 2, cy = LH / 2; let sum = 0, n = 0;
+  for (let y = 14; y < LH - 14; y += 2) for (let x = 18; x < LW - 18; x += 2) {
+    const px = Math.round(cx + (x - cx) / sc + dx), py = Math.round(cy + (y - cy) / sc + dy);
+    if (px < 0 || py < 0 || px >= LW || py >= LH) continue;
+    sum += Math.abs(cur[y * LW + x] - prev[py * LW + px]); n++;
+  }
+  return n ? sum / n : Infinity;
+}
+/* Telefonu çevirəndə şəkil sürüşür, yaxınlaşanda isə böyüyür — ikisini ayırırıq */
+function bestMotion(prev, cur) {
+  let shiftBest = Infinity;
+  for (let dy = -8; dy <= 8; dy += 2) for (let dx = -12; dx <= 12; dx += 2) shiftBest = Math.min(shiftBest, sadAt(prev, cur, 1, dx, dy));
+  let scale = 1, scaleBest = Infinity;
+  for (const sc of SCALES) { if (sc === 1) continue;
+    for (let dy = -2; dy <= 2; dy += 2) for (let dx = -4; dx <= 4; dx += 2) {
+      const v = sadAt(prev, cur, sc, dx, dy); if (v < scaleBest) { scaleBest = v; scale = sc; } } }
+  return { scale, confident: scaleBest < shiftBest * 0.85 };
+}
+function centerStats(g) {
+  let s = 0, s2 = 0, n = 0;
+  for (let y = 12; y < LH - 12; y++) for (let x = 16; x < LW - 16; x++) { const v = g[y * LW + x]; s += v; s2 += v * v; n++; }
+  const m = s / n; return { mean: m, std: Math.sqrt(Math.max(0, s2 / n - m * m)) };
+}
+const SCALES = [1, 1.03, 1.06, 1.1, 1.15, 1.2, 1.3, 1.45];
+function loomStep() {
+  if (!liveOn || !stream || !video.videoWidth || listening) return;
+  const now = performance.now();
+  const cur = grayFrame();
+  frameBuf.push({ g: cur, t: now });
+  while (frameBuf.length && now - frameBuf[0].t > 1200) frameBuf.shift();
+  const st = centerStats(cur);
+
+  // 1) Düz, boş səth (məsələn ağ divar) — tekstura yoxdur
+  if (st.mean > 35 && st.std < 7) {
+    if (!flatSince) flatSince = now;
+    if (now - flatSince > 1200 && now - lastFlatSay > 10000 && !isSpeaking()) {
+      lastFlatSay = now;
+      vibrate([200]);
+      speak("Ehtiyatlı olun. Düz qarşınızda düz səth var, divar və ya qapı ola bilər.", { urgent: false });
+      remember("Düz qarşınızda düz səth var, divar və ya qapı ola bilər.");
+    }
+    loomHits = 0; return;
+  }
+  flatSince = 0;
+  if (st.std < 12) { loomHits = 0; return; }   // tekstura azdır — ölçmə etibarlı deyil
+
+  // 2) Təxminən 0,4–0,6 saniyə əvvəlki kadrla müqayisə
+  const old = frameBuf.find(f => now - f.t >= 400 && now - f.t <= 700);
+  if (!old) return;
+  const m = bestMotion(old.g, cur);
+  const dt = (now - old.t) / 1000;
+  const ttc = m.confident ? dt / (m.scale - 1) : Infinity;   // toqquşmaya qədər təxmini vaxt (saniyə)
+  loomHits = ttc < 1.8 ? loomHits + 1 : 0;
+  if (loomHits >= 2 && now - lastLoomSay > 4000) {
+    lastLoomSay = now; loomHits = 0;
+    vibrate([400, 100, 400]);
+    document.body.classList.add("danger");
+    const t = "Diqqət! Qarşınızda maneəyə yaxınlaşırsınız, dayanın!";
+    speak(t, { urgent: true }); remember(t);
+  }
+}
+function startLoom() { if (!loomTimer) loomTimer = setInterval(loomStep, 120); }
+function stopLoom() { clearInterval(loomTimer); loomTimer = null; frameBuf.length = 0; loomHits = 0; flatSince = 0; }
 
 /* ===================== 3) READ — oxu ===================== */
 const READ_SYSTEM = `You are "SeeForMe", reading text aloud for a blind person in Azerbaijan. The photo is from their phone's back camera.
