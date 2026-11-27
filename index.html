@@ -281,7 +281,7 @@ const listening = false;
 let stream = null;
 const BACK_RE = /back|rear|environment|arxa|arka|задн|후면|後/i;
 const FRONT_RE = /front|user|selfie|ön|передн|전면|前|facetime/i;
-const RES = { width: { ideal: 1280 }, height: { ideal: 720 } };
+const RES = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
 
 function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; document.body.classList.remove("cam"); clearBoxes(); }
 async function openWith(c) {
@@ -472,8 +472,9 @@ ${AZ_RULES}
 
 WHAT TO SAY:
 - Safety first. If there is a danger, say it FIRST, starting with "Diqqət!".
-- Then the most useful NEW thing.
-- Maximum 2 short sentences per frame.
+- Then NAME THE OBJECTS in front of the person, nearest first, each with its side and distance in steps. Use this exact pattern, one short sentence per object, maximum 4 objects:
+  "Düz qarşınızda qapı var, təxminən 4 addım." / "Solunuzda pəncərə var, təxminən 3 addım." / "Sağınızda maşın var, təxminən 6 addım." / "Bir az sağda stul var, təxminən 2 addım."
+  Objects to name include: door (qapı), window (pəncərə), wall (divar), wardrobe/cupboard (şkaf), table (masa), chair (stul), sofa (divan), bed (çarpayı), fridge (soyuducu), TV (televizor), stairs (pilləkən), car (maşın), bus (avtobus), bicycle (velosiped), person (insan), child (uşaq), dog (it), cat (pişik), tree (ağac), pole (dirək), bench (skamya), trash bin (zibil qutusu), shop (mağaza), sign (lövhə), traffic light (svetofor), and any other clear object.
 - ALWAYS REPORT these whenever they are in front of the person or close to them (within about 5 metres), with direction and distance in steps:
   * DOORS (open, closed, half-open, glass door) — say where the door is and whether it is open: "Düz qarşınızda qapı var, təxminən 4 addım, qapı açıqdır."
   * WALLS — when a wall is ahead or close: "Diqqət! Düz qarşınızda divar var, təxminən 2 addım."
@@ -483,7 +484,7 @@ WHAT TO SAY:
 - APPROACHING: you often get a PREVIOUS frame and a CURRENT frame. Compare them. If the person is getting closer to a wall, door, cupboard, vehicle, stairs or a road problem (it looks bigger / nearer in the current frame), warn them clearly, for example:
   "Diqqət! Divara yaxınlaşırsınız, təxminən 2 addım qalıb." / "Qapıya yaxınlaşırsınız, qapı düz qarşınızdadır, təxminən 3 addım." / "Diqqət! Qarşıda çuxur var, yaxınlaşırsınız, təxminən 2 addım." Within 2 steps of a wall, door, cupboard, hole, stairs or any obstacle in the path: use danger "high" and START the speech with exactly "Maneə var, dayanın!" followed by what it is, e.g. "Maneə var, dayanın! Düz qarşınızda divar var, təxminən 1 addım."
 - Repeating: do not repeat the same sentence, BUT do report the same obstacle again if it is still in the path and got at least 1 step closer, or if it is within 2 steps.
-- If the path ahead is clear and nothing new is visible, return empty speech "".
+- If nothing changed since what was already said, return empty speech "". If the person turned or moved and different objects are visible now, name them.
 
 ${HAZARDS}
 
@@ -602,11 +603,65 @@ function loadScript(src) {
     const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
   });
 }
+/* Obyekt tanıma ayrıca "arxa planda" (Web Worker) işləyir — kamera görüntüsü donmur */
+const WORKER_SRC = `
+importScripts("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
+              "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
+let model = null;
+(async () => {
+  try {
+    let ok = false;
+    try { ok = await tf.setBackend("webgl"); } catch (e) {}
+    if (!ok) await tf.setBackend("cpu");
+    await tf.ready();
+    model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+    postMessage({ ready: true, backend: tf.getBackend() });
+  } catch (e) { postMessage({ error: String(e) }); }
+})();
+onmessage = async (e) => {
+  const { bitmap } = e.data; let preds = [];
+  if (model) { try { const t = tf.browser.fromPixels(bitmap); preds = await model.detect(t, 20, 0.45); t.dispose(); } catch (err) {} }
+  try { bitmap.close(); } catch (err) {}
+  postMessage({ preds });
+};`;
+let worker = null, workerWait = null;
+const small = document.createElement("canvas"), sctx = small.getContext("2d");
+function startWorker() {
+  return new Promise((res, rej) => {
+    try { worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }))); }
+    catch (e) { rej(e); return; }
+    const to = setTimeout(() => rej(new Error("timeout")), 40000);
+    worker.onmessage = e => {
+      if (e.data.ready) { clearTimeout(to); worker.onmessage = m => { if (workerWait) { const w = workerWait; workerWait = null; w(m.data.preds || []); } }; res(); }
+      else if (e.data.error) { clearTimeout(to); rej(new Error(e.data.error)); }
+    };
+    worker.onerror = e => { clearTimeout(to); rej(e); };
+  });
+}
 async function loadDetector() {
   if (detector) return;
+  try { await startWorker(); detector = "worker"; return; }
+  catch { try { worker && worker.terminate(); } catch {} worker = null; }
+  // Worker işləməsə — köhnə üsul
   await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js");
   await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
   detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+}
+/* Kiçildilmiş kadrda tanıyır, nəticəni əsl ölçüyə qaytarır */
+async function runDetection(vw, vh) {
+  const bw = 320, bh = Math.round(vh * 320 / vw);
+  if (small.width !== bw) small.width = bw;
+  if (small.height !== bh) small.height = bh;
+  sctx.drawImage(video, 0, 0, bw, bh);
+  let preds;
+  if (detector === "worker") {
+    const bitmap = await createImageBitmap(small);
+    preds = await new Promise(res => { workerWait = res; worker.postMessage({ bitmap }, [bitmap]); setTimeout(() => { if (workerWait === res) { workerWait = null; res([]); } }, 4000); });
+  } else {
+    preds = await detector.detect(small, 20, 0.45);
+  }
+  const k = vw / bw;
+  return preds.map(p => ({ class: p.class, score: p.score, bbox: p.bbox.map(v => v * k) }));
 }
 function estimateDistance(info, y, h, vw, vh) {
   const vfov = (vh > vw ? 68 : 50) * Math.PI / 180;
@@ -631,7 +686,7 @@ function drawBoxes(list, vw, vh) {
     const X = ox + x * sc, Y = oy + y * sc;
     bctx.strokeStyle = o.target ? "#34C759" : o.steps <= 2 ? "#FF3B30" : "#FFD400";
     bctx.strokeRect(X, Y, w * sc, h * sc);
-    const label = o.small ? o.name : `${o.name} · ${o.steps} addım`;
+    const label = `${o.name} · ${o.steps} addım`;
     const tw = bctx.measureText(label).width + 12;
     bctx.fillStyle = "rgba(0,0,0,.75)"; bctx.fillRect(X, Math.max(0, Y - 25), tw, 25);
     bctx.fillStyle = "#fff"; bctx.fillText(label, X + 6, Math.max(18, Y - 7));
@@ -645,7 +700,7 @@ async function detectLoop() {
   try {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (vw && stream && !document.hidden && !restarting) {
-      const preds = await detector.detect(video, 20, 0.45);
+      const preds = await runDetection(vw, vh);
       const now = performance.now();
       const seen = [];
       for (const p of preds) {
@@ -655,7 +710,6 @@ async function detectLoop() {
         const dir = cx < 0.33 ? "left" : cx > 0.67 ? "right" : "center";
         const dist = estimateDistance(info, y, h, vw, vh);
         const target = !!(finding && finding.classes && finding.classes.includes(p.class));
-        if (info.find && !target) continue;
         seen.push({ cls: p.class, name: info.n, sign: !!info.sign, small: !!info.s, target, dir, dist,
           steps: toSteps(dist), area: (w * h) / (vw * vh), bbox: p.bbox });
       }
@@ -664,12 +718,12 @@ async function detectLoop() {
       if (liveOn && !listening) avoidStep(seen, now);
     }
   } catch {}
-  setTimeout(detectLoop, document.hidden ? 1000 : 450);
+  setTimeout(detectLoop, document.hidden ? 1000 : 300);
 }
 
 function avoidStep(seen, now) {
   const nearest = {};
-  for (const o of seen) { if (o.target || o.small) continue; const k = o.cls + o.dir; if (!nearest[k] || o.dist < nearest[k].dist) nearest[k] = o; }
+  for (const o of seen) { if (o.target) continue; const k = o.cls + o.dir; if (!nearest[k] || o.dist < nearest[k].dist) nearest[k] = o; }
   const msgs = [];
   for (const o of Object.values(nearest)) {
     const D = DIRS[o.dir], key = o.cls + o.dir;
@@ -683,11 +737,11 @@ function avoidStep(seen, now) {
       msgs.push({ key: key + "gəlir", pri: 4, cool: 3000, urgent: true, text: `Diqqət! ${D.from} ${o.name} yaxınlaşır!` });
     } else if (o.dist <= 1.5) {
       msgs.push({ key, pri: 3, cool: 3000, urgent: true, steps: o.steps, text: `Maneə var, dayanın! ${D.at} ${o.name} var, çox yaxındır.` });
-    } else if (o.dir === "center" && o.dist <= 5) {
-      msgs.push({ key, pri: 2, cool: 6000, urgent: o.steps <= 3, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
-    } else if (o.dir !== "center" && o.dist <= 2.5) {
-      msgs.push({ key, pri: 1, cool: 7000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
-    } else if (VEHICLES.has(o.cls) && o.dist <= 10) {
+    } else if (o.dir === "center" && o.dist <= 7) {
+      msgs.push({ key, pri: 2, cool: 7000, urgent: o.steps <= 3, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+    } else if (o.dir !== "center" && o.dist <= 5) {
+      msgs.push({ key, pri: 1, cool: 8000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+    } else if (VEHICLES.has(o.cls) && o.dist <= 12) {
       msgs.push({ key, pri: 1, cool: 8000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
     }
   }
