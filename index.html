@@ -14,6 +14,7 @@
   /* Canlı kamera bütün ekranı tutur */
   video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .4s; }
   body.on video { opacity:.55; }
+  #boxes { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
 
   /* ORTADAKI BÖYÜK NÖQTƏ */
   #dot { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -53,6 +54,8 @@
 <body>
 
 <video id="video" playsinline webkit-playsinline muted autoplay aria-hidden="true"></video>
+
+<canvas id="boxes" aria-hidden="true"></canvas>
 
 <button id="dot" aria-label="Başla. Arxa kameranı açmaq üçün toxunun.">BAŞLA</button>
 
@@ -258,7 +261,7 @@ WHAT TO SAY:
 Return ONLY JSON: {"danger":"none"|"low"|"high","speech":"<Azerbaijani text or empty>"}
 "high" = something that can hurt them within a few steps.`;
 
-let running = false, aiCtrl = null, history = [], lastNetErr = 0;
+let running = false, aiCtrl = null, saidLog = [], lastNetErr = 0;
 
 async function describeFrame() {
   const img = grabFrame();
@@ -266,7 +269,7 @@ async function describeFrame() {
   aiCtrl = new AbortController();
   const timer = setTimeout(() => aiCtrl.abort(), 20000);
   try {
-    const said = history.length ? history.map(h => "- " + h).join("\n") : "(hələ heç nə)";
+    const said = saidLog.length ? saidLog.map(h => "- " + h).join("\n") : "(hələ heç nə)";
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal: aiCtrl.signal,
       headers: {
@@ -292,7 +295,7 @@ async function describeFrame() {
     let danger = "none", text = raw;
     try { const m = raw.match(/\{[\s\S]*\}/); const o = JSON.parse(m ? m[0] : raw); danger = o.danger || "none"; text = (o.speech || "").trim(); } catch {}
     if (!text) return;
-    history.push(text); if (history.length > 5) history.shift();
+    saidLog.push(text); if (saidLog.length > 5) saidLog.shift();
     document.body.classList.toggle("danger", danger === "high");
     if (danger === "high") { vibrate([300, 100, 300]); speak(text, { urgent: true }); }
     else speak(text);
@@ -300,7 +303,7 @@ async function describeFrame() {
     if (!running) return;
     if (Date.now() - lastNetErr > 30000) {
       lastNetErr = Date.now();
-      speak("İnternet bağlantısı zəifdir. Hələlik yalnız yaxın maneələr barədə xəbər verəcəyəm.");
+      speak("İnternet bağlantısı zəifdir. Hələlik yalnız telefonun özü tanıdığı maneələr barədə xəbər verəcəyəm.");
     }
     await sleep(3000);
   } finally { clearTimeout(timer); aiCtrl = null; }
@@ -322,14 +325,26 @@ async function aiLoop() {
   } } finally { aiLoopActive = false; }
 }
 
-/* ===================== SÜRƏTLİ YERLİ XƏBƏRDARLIQ (internetsiz) ===================== */
-const AZ = { person: "insan", bicycle: "velosiped", car: "maşın", motorcycle: "motosiklet", bus: "avtobus",
-  truck: "yük maşını", dog: "it", cat: "pişik", horse: "at", cow: "inək", sheep: "qoyun", bench: "skamya",
-  chair: "stul", "fire hydrant": "yanğın kranı", "potted plant": "gül dibçəyi", suitcase: "çamadan" };
-const VEHICLES = new Set(["car", "bus", "truck", "motorcycle", "bicycle"]);
-const DIRS = { left: { at: "Solunuzda", from: "Sol tərəfdən" }, center: { at: "Düz qarşınızda", from: "Qarşıdan" }, right: { at: "Sağınızda", from: "Sağ tərəfdən" } };
+/* ===================== MANEƏLƏRİ TANIMA (telefonda, internetsiz) ===================== */
+/* h = obyektin təxmini real hündürlüyü (metr) — məsafəni hesablamaq üçün */
+const OBJ = {
+  person:{n:"insan",h:1.7}, bicycle:{n:"velosiped",h:1.0}, car:{n:"maşın",h:1.5}, motorcycle:{n:"motosiklet",h:1.2},
+  bus:{n:"avtobus",h:3.0}, truck:{n:"yük maşını",h:3.0}, dog:{n:"it",h:0.6}, cat:{n:"pişik",h:0.3},
+  horse:{n:"at",h:1.6}, cow:{n:"inək",h:1.4}, sheep:{n:"qoyun",h:0.9}, bird:{n:"quş",h:0.25},
+  bench:{n:"skamya",h:0.8}, chair:{n:"stul",h:0.9}, "dining table":{n:"masa",h:0.75},
+  "fire hydrant":{n:"yanğın kranı",h:0.7}, "potted plant":{n:"gül dibçəyi",h:0.7},
+  suitcase:{n:"çamadan",h:0.6}, umbrella:{n:"çətir",h:1.0}, "parking meter":{n:"parkomat",h:1.3},
+  "traffic light":{n:"svetofor",h:0.9,sign:true}, "stop sign":{n:"STOP nişanı",h:0.75,sign:true}
+};
+const VEHICLES = new Set(["car","bus","truck","motorcycle","bicycle"]);
+const DIRS = {
+  left:   { at:"Solunuzda",      from:"Sol tərəfdən" },
+  center: { at:"Düz qarşınızda", from:"Qarşıdan" },
+  right:  { at:"Sağınızda",      from:"Sağ tərəfdən" }
+};
 let detector = null, detectTimer = null;
-const lastSaid = {}, prevArea = {};
+const lastSaid = {}, prevSeen = {};
+const boxes = $("boxes"), bctx = boxes.getContext("2d");
 
 function loadScript(src) {
   return new Promise((ok, fail) => {
@@ -343,38 +358,102 @@ async function loadDetector() {
   await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
   detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
 }
+
+/* Məsafəni obyektin kadrdakı hündürlüyünə görə təxmin edir (metr) */
+function estimateDistance(info, y, h, vw, vh) {
+  const vfov = (vh > vw ? 68 : 50) * Math.PI / 180;      // telefon kamerasının təxmini görüş bucağı
+  const hr = h / vh;
+  let d = info.h / (2 * Math.tan(vfov / 2) * Math.max(hr, 0.01));
+  const touchesBottom = y + h > vh * 0.97, touchesTop = y < vh * 0.03;
+  if (touchesBottom && touchesTop) d = Math.min(d, 1.0);  // obyekt bütün kadrı tutur — çox yaxındır
+  else if (touchesBottom && hr > 0.4) d = Math.min(d, 1.5);
+  return d;
+}
+const toSteps = m => Math.max(1, Math.round(m / 0.7));
+
+function drawBoxes(list, vw, vh) {
+  const W = boxes.clientWidth, H = boxes.clientHeight;
+  if (boxes.width !== W) boxes.width = W;
+  if (boxes.height !== H) boxes.height = H;
+  bctx.clearRect(0, 0, W, H);
+  const sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+  bctx.lineWidth = 4; bctx.font = "bold 18px system-ui, sans-serif";
+  for (const o of list) {
+    const [x, y, w, h] = o.bbox;
+    const X = ox + x * sc, Y = oy + y * sc, Wd = w * sc, Hd = h * sc;
+    bctx.strokeStyle = o.steps <= 2 ? "#FF3B30" : "#FFD400";
+    bctx.strokeRect(X, Y, Wd, Hd);
+    const label = `${o.name} · ${o.steps} addım`;
+    const tw = bctx.measureText(label).width + 12;
+    bctx.fillStyle = "rgba(0,0,0,.75)"; bctx.fillRect(X, Math.max(0, Y - 26), tw, 26);
+    bctx.fillStyle = "#fff"; bctx.fillText(label, X + 6, Math.max(18, Y - 7));
+  }
+}
+function clearBoxes() { bctx.clearRect(0, 0, boxes.width, boxes.height); }
+
+function remember(text) { saidLog.push(text); if (saidLog.length > 5) saidLog.shift(); }
+
 async function detectLoop() {
   if (!running || !detector) return;
   try {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (vw) {
-      const preds = await detector.detect(video, 10, 0.55);
-      const now = performance.now(), big = {};
+      const preds = await detector.detect(video, 15, 0.45);
+      const now = performance.now();
+      const seen = [];
       for (const p of preds) {
-        const [x, y, w, h] = p.bbox, area = (w * h) / (vw * vh);
-        if (!big[p.class] || area > big[p.class].area) big[p.class] = { area, hr: h / vh, cx: (x + w / 2) / vw };
+        const info = OBJ[p.class]; if (!info) continue;
+        const [x, y, w, h] = p.bbox;
+        const cx = (x + w / 2) / vw;
+        const dir = cx < 0.33 ? "left" : cx > 0.67 ? "right" : "center";
+        const dist = estimateDistance(info, y, h, vw, vh);
+        seen.push({ cls: p.class, name: info.n, sign: !!info.sign, dir, dist, steps: toSteps(dist), area: (w * h) / (vw * vh), bbox: p.bbox });
       }
-      for (const [cls, b] of Object.entries(big)) {
-        const name = AZ[cls]; if (!name) continue;
-        const D = DIRS[b.cx < 0.33 ? "left" : b.cx > 0.67 ? "right" : "center"];
-        const prev = prevArea[cls];
-        const approaching = VEHICLES.has(cls) && prev && now - prev.t < 1500 && b.area > 0.03 && b.area / prev.area > 1.3;
-        prevArea[cls] = { area: b.area, t: now };
-        let text = null, key = null;
-        if (approaching) { text = `Diqqət! ${D.from} ${name} yaxınlaşır!`; key = cls + "gelir"; }
-        else if (b.hr > 0.65 || b.area > 0.35) { text = `Diqqət! ${D.at} ${name} var, çox yaxındır!`; key = cls + D.at; }
-        if (text && now - (lastSaid[key] || 0) > 3000) {
-          lastSaid[key] = now;
-          vibrate([400]);
-          document.body.classList.add("danger");
-          speak(text, { urgent: true });
-          history.push(text); if (history.length > 5) history.shift();
-          break;
+      drawBoxes(seen, vw, vh);
+
+      // Hər növdən ən yaxınını götürürük
+      const nearest = {};
+      for (const o of seen) { const k = o.cls + o.dir; if (!nearest[k] || o.dist < nearest[k].dist) nearest[k] = o; }
+
+      const msgs = [];
+      for (const o of Object.values(nearest)) {
+        const D = DIRS[o.dir], key = o.cls + o.dir;
+        // Nəqliyyat yaxınlaşırmı?
+        const prev = prevSeen[key];
+        const approaching = VEHICLES.has(o.cls) && prev && now - prev.t < 1300 && o.area / prev.area > 1.25 && o.dist < 20;
+        prevSeen[key] = { area: o.area, t: now };
+
+        if (o.sign) {
+          if (o.dist < 25) msgs.push({ key: o.cls, pri: 1, cool: 20000, urgent: false,
+            text: `${D.at} ${o.name} var.` + (o.cls === "traffic light" ? " Keçməzdən əvvəl ətrafı dinləyin." : "") });
+        } else if (approaching) {
+          msgs.push({ key: key + "gəlir", pri: 4, cool: 3000, urgent: true, text: `Diqqət! ${D.from} ${o.name} yaxınlaşır!` });
+        } else if (o.dist <= 1.5) {
+          msgs.push({ key, pri: 3, cool: 3000, urgent: true, steps: o.steps, text: `Diqqət! ${D.at} ${o.name} var, çox yaxındır!` });
+        } else if (o.dir === "center" && o.dist <= 5) {
+          msgs.push({ key, pri: 2, cool: 6000, urgent: o.steps <= 3, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+        } else if (o.dir !== "center" && o.dist <= 2.5) {
+          msgs.push({ key, pri: 1, cool: 7000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+        } else if (VEHICLES.has(o.cls) && o.dist <= 10) {
+          msgs.push({ key, pri: 1, cool: 8000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
         }
+      }
+      msgs.sort((a, b) => b.pri - a.pri);
+      for (const m of msgs) {
+        const last = lastSaid[m.key];
+        const closer = last && m.steps && last.steps && last.steps - m.steps >= 2;   // 2 addım yaxınlaşıbsa, yenə xəbər ver
+        if (last && now - last.t < m.cool && !closer) continue;
+        if (!m.urgent && isSpeaking()) continue;                                      // sözü kəsməsin
+        lastSaid[m.key] = { t: now, steps: m.steps };
+        if (m.urgent) { vibrate(m.pri >= 3 ? [400] : [150]); document.body.classList.add("danger"); }
+        else { vibrate(80); document.body.classList.remove("danger"); }
+        speak(m.text, { urgent: m.urgent });
+        remember(m.text);
+        break;
       }
     }
   } catch {}
-  detectTimer = setTimeout(detectLoop, 350);
+  detectTimer = setTimeout(detectLoop, 300);
 }
 
 /* ===================== BAŞLAT / DAYANDIR ===================== */
@@ -383,7 +462,7 @@ async function startAll() {
   speak("Kamera açılır.", { urgent: true });  // iPhone-da səsi aktivləşdirir
   try { await openBackCamera(); }
   catch (e) { speak(cameraErrorText(e), { urgent: true }); return; }
-  running = true; history = [];
+  running = true; saidLog = [];
   document.body.classList.add("on");
   dot.textContent = "DAYANDIR";
   dot.setAttribute("aria-label", "Gör işləyir. Dayandırmaq üçün toxunun.");
@@ -395,7 +474,9 @@ async function startAll() {
   firstRun = false;
   speak(intro);
 
-  loadDetector().then(() => { if (running) detectLoop(); }).catch(() => {});
+  loadDetector()
+    .then(() => { if (running) { speak("Maneələri tanıma hazırdır.", {}); detectLoop(); } })
+    .catch(() => speak("Maneələri tanıyan model yüklənmədi. İnternet bağlantısını yoxlayın."));
   aiLoop();
 }
 function stopAll() {
@@ -403,6 +484,7 @@ function stopAll() {
   clearTimeout(detectTimer);
   if (aiCtrl) { const c = aiCtrl; aiCtrl = null; c.abort(); }
   stopCamera();
+  clearBoxes();
   document.body.classList.remove("on", "danger");
   dot.textContent = "BAŞLA";
   dot.setAttribute("aria-label", "Başla. Arxa kameranı açmaq üçün toxunun.");
