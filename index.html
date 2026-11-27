@@ -445,7 +445,7 @@ function parseJSON(raw) { try { const m = raw.match(/\{[\s\S]*\}/); return JSON.
 /* ----- Ümumi dil qaydaları ----- */
 const AZ_RULES = `LANGUAGE — MOST IMPORTANT:
 - Speak ONLY natural, everyday Azerbaijani (Latin script), the way people speak in Baku. Perfect orthography (ə, ı, ö, ü, ğ, ş, ç, x, q) and correct suffixes and grammar.
-- NEVER use Turkish words or Turkish spelling: "maşın" (not araba), "tərəf" (not taraf), "diqqət" (not dikkat), "pilləkən" (not merdiven), "səki" (not kaldırım), "addım" (not adım), "piyada keçidi" (not yaya geçidi), "dayanacaq" (not durak), "çuxur" (not çukur), "dirək" (not direk), "qapı" (not kapı), "lövhə" (not tabela), "mağaza" (not dükkan), "indi" (not şimdi), "dərman" (not ilaç), "pul kisəsi" (not cüzdan), "açar" (not anahtar), "stəkan" (not bardak), "boşqab" (not tabak), "qaşıq" (not kaşık), "corab" (not çorap), "rəng" (not renk), "yoxdur" (not değil/yok).
+- NEVER use Turkish words or Turkish spelling: "maşın" (not araba), "tərəf" (not taraf), "diqqət" (not dikkat), "pilləkən" (not merdiven), "səki" (not kaldırım), "addım" (not adım), "piyada keçidi" (not yaya geçidi), "dayanacaq" (not durak), "çuxur" (not çukur), "dirək" (not direk), "qapı" (not kapı), "lövhə" (not tabela), "mağaza" (not dükkan), "indi" (not şimdi), "dərman" (not ilaç), "pul kisəsi" (not cüzdan), "açar" (not anahtar), "stəkan" (not bardak), "boşqab" (not tabak), "qaşıq" (not kaşık), "corab" (not çorap), "rəng" (not renk), "divar" (not duvar), "şkaf" (not dolap), "küçə" (not sokak), "yoxdur" (not değil/yok).
 - Polite "siz" form: "qarşınızda", "sağınızda", "solunuzda", "ehtiyatlı olun".
 - Directions in simple words: "düz qarşınızda", "bir az sağda", "sağınızda", "bir az solda", "solunuzda", "başınız hündürlüyündə", "ayağınızın altında". Distance in steps ("təxminən 3 addım") or metres.
 - Plain spoken text only: no markdown, no lists, no emojis, no symbols.
@@ -455,7 +455,7 @@ const HAZARDS = `Hazards and things to notice (priority order):
 1) Moving vehicles (car, bus, minibus, truck, tram, train, motorcycle, bicycle, electric scooter), especially approaching ones.
 2) Drop-offs and height changes: stairs going up or down, a single step, end of stairs, escalator, curb, height difference, platform edge, open edge, balcony edge, ramp, open manhole, hole, pit.
 3) Obstacles in the path: wall, column, pole (electric or lamp), tree, low branches or anything at head height, road sign, billboard, trash bin, parked car, barrier, construction materials, bumps or uneven ground, things on the pavement, puddles, ice.
-4) Indoors: chairs, tables, sofa, bed, cupboard, doors (open, half-open, glass doors), windows, carpets/rugs edges, objects or cables on the floor, extension cords, toys, open drawers, hot stove.
+4) Indoors: walls, doors, wardrobes and cupboards (şkaf), shelves, fridge, chairs, tables, sofa, bed, doors (open, half-open, glass doors), windows, carpets/rugs edges, objects or cables on the floor, extension cords, toys, open drawers, hot stove.
 5) People and animals: person, child, elderly person, someone coming towards them, running, standing; dog, cat, other animals, guide dog.
 6) Useful info: traffic light (say colour only if clearly visible and ALWAYS add "Keçməzdən əvvəl ətrafı dinləyin."), crosswalk, bus stop, bus number, shop signs, street names, doors and entrances, free seats, elevator.`;
 
@@ -469,7 +469,14 @@ WHAT TO SAY:
 - Safety first. If there is a danger, say it FIRST, starting with "Diqqət!".
 - Then the most useful NEW thing.
 - Maximum 2 short sentences per frame.
-- DO NOT repeat what was already said unless it got closer or more dangerous. If nothing important changed, return empty speech "".
+- ALWAYS REPORT these whenever they are in front of the person or close to them (within about 5 metres), with direction and distance in steps:
+  * DOORS (open, closed, half-open, glass door) — say where the door is and whether it is open: "Düz qarşınızda qapı var, təxminən 4 addım, qapı açıqdır."
+  * WALLS — when a wall is ahead or close: "Diqqət! Düz qarşınızda divar var, təxminən 2 addım."
+  * CUPBOARDS / WARDROBES (şkaf), shelves, cabinets, fridges: "Sağınızda şkaf var, təxminən 1 addım."
+  * VEHICLES — moving or parked cars, buses, motorcycles, bicycles, scooters: "Solunuzda park edilmiş maşın var."
+  * ROAD AND PAVEMENT PROBLEMS — holes, open manholes, broken or uneven pavement, curbs, steps, stairs, puddles, ice, construction, barriers, poles, trees, low branches.
+- Repeating: do not repeat the same sentence, BUT do report the same obstacle again if it is still in the path and got at least 1 step closer, or if it is within 2 steps.
+- If the path ahead is clear and nothing new is visible, return empty speech "".
 
 ${HAZARDS}
 
@@ -528,7 +535,7 @@ async function startLive() {
       " Ekranın ən aşağısındakı geniş düymə ilə mənə sual verə bilərsiniz. Yuxarıda, soldan sağa: Oxu, Tap, Təcili kömək və Ayarlar düymələri var.";
     firstRun = false;
   }
-  if (!cfg.apiKey) intro += " Ətraflı təsvir üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız telefonun özü tanıdığı maneələr barədə xəbər verəcəyəm.";
+  if (!cfg.apiKey) intro += " Diqqət: API açarı daxil edilməyib. Qapı, divar, şkaf, pilləkən və çuxurları görmək üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız insan, maşın, heyvan və mebel barədə xəbər verəcəyəm.";
   speak(intro, { urgent: true });
   loadDetector().then(() => { if (liveOn) { speak("Maneələri tanıma hazırdır."); startDetectLoop(); } })
                 .catch(() => speak("Maneələri tanıyan model yüklənmədi. İnternet bağlantısını yoxlayın."));
@@ -807,7 +814,7 @@ If it is not visible: found=false and empty speech.
 Return ONLY JSON: {"found":true|false,"speech":"..."}`;
 
 let finding = null;
-const FIND_CHOICES = ["Qapı","Oturacaq","Masa","Pilləkən","Telefon","Açar","Çanta","Pul kisəsi","Stəkan","Lift"];
+const FIND_CHOICES = ["Qapı","Şkaf","Oturacaq","Masa","Pilləkən","Telefon","Açar","Çanta","Pul kisəsi","Lift"];
 
 function findPhrase(label, o) {
   const D = DIRS[o.dir];
