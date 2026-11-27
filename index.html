@@ -2,69 +2,119 @@
 <html lang="az">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Gör</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>SeeForMe</title>
 <style>
-  :root { --y:#FFD400; --k:#000; --w:#fff; --r:#FF3B30; }
+  :root { --y:#FFD400; --k:#000; --w:#fff; --r:#FF3B30; --g:#34C759; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   html,body { height:100%; background:var(--k); color:var(--w); overflow:hidden;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
 
-  /* Canlı kamera bütün ekranı tutur */
   video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .4s; }
-  body.on video { opacity:.55; }
+  body.cam video { opacity:.5; }
   #boxes { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
 
-  /* ORTADAKI BÖYÜK NÖQTƏ */
-  #dot { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:min(78vw,78vh); height:min(78vw,78vh); border-radius:50%; border:none;
-    background:var(--y); color:var(--k); font-size:clamp(34px,10vw,64px); font-weight:900; letter-spacing:2px;
-    box-shadow:0 0 0 10px rgba(255,212,0,.25), 0 0 60px rgba(255,212,0,.35); }
-  #dot:focus-visible { outline:6px solid #4da3ff; outline-offset:8px; }
-  body.on #dot { background:rgba(0,0,0,.55); color:var(--y); border:8px solid var(--y);
-    width:min(46vw,46vh); height:min(46vw,46vh); font-size:clamp(22px,6vw,36px);
-    animation:pulse 2s ease-in-out infinite; }
-  body.danger #dot { border-color:var(--r); color:var(--r); }
-  @keyframes pulse { 50% { box-shadow:0 0 0 22px rgba(255,212,0,.15); } }
-  @media (prefers-reduced-motion: reduce) { body.on #dot { animation:none; } }
+  #ui { position:fixed; inset:0; display:grid; grid-template-rows:auto 1fr auto; gap:8px;
+    padding:max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); }
 
-  /* Görən köməkçi üçün: deyilən sözlər ekranda */
-  #caption { position:fixed; left:0; right:0; bottom:0; padding:14px 16px 22px; font-size:20px; font-weight:700;
-    line-height:1.35; background:linear-gradient(transparent, rgba(0,0,0,.9) 30%); min-height:90px; }
-  #settingsBtn { position:fixed; top:12px; right:12px; width:56px; height:56px; border-radius:50%;
-    border:2px solid #888; background:rgba(0,0,0,.6); color:#ddd; font-size:26px; }
+  /* Yuxarı sıra: Oxu · Tap · Təcili · Ayarlar */
+  #top { display:grid; grid-template-columns:1fr 1fr 1fr .55fr; gap:8px; height:15dvh; }
+  .tb { border:none; border-radius:18px; font-size:clamp(17px,4.6vw,26px); font-weight:800;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+  .tb span { font-size:clamp(26px,7vw,38px); line-height:1; }
+  #readBtn, #findBtn { background:var(--w); color:var(--k); }
+  #findBtn[aria-pressed="true"] { background:var(--y); }
+  #sosBtn { background:var(--r); color:var(--w); }
+  #settingsBtn { background:#222; color:#ddd; border:2px solid #666; }
+
+  /* Ortadakı böyük nöqtə: canlı rejim (See + Avoid) */
+  #mid { position:relative; display:flex; align-items:center; justify-content:center; }
+  #dot { width:min(64vw,44dvh); height:min(64vw,44dvh); border-radius:50%; border:none;
+    background:var(--y); color:var(--k); font-size:clamp(30px,9vw,54px); font-weight:900; letter-spacing:1px;
+    box-shadow:0 0 0 10px rgba(255,212,0,.25), 0 0 50px rgba(255,212,0,.35); }
+  body.live #dot { background:rgba(0,0,0,.55); color:var(--y); border:8px solid var(--y);
+    width:min(46vw,32dvh); height:min(46vw,32dvh); font-size:clamp(20px,5.5vw,32px); animation:pulse 2s ease-in-out infinite; }
+  body.danger #dot { border-color:var(--r); color:var(--r); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 20px rgba(255,212,0,.15); } }
+  #caption { position:absolute; left:0; right:0; bottom:0; padding:10px 12px; font-size:19px; font-weight:700;
+    line-height:1.35; background:rgba(0,0,0,.72); border-radius:14px; max-height:40%; overflow:auto; }
+
+  /* Aşağıdakı geniş düymə: Danış (Talk) */
+  #talkBtn { height:20dvh; border:none; border-radius:22px; background:var(--g); color:var(--k);
+    font-size:clamp(28px,8vw,46px); font-weight:900; }
+  body.listening #talkBtn { background:var(--r); color:var(--w); animation:pulse 1s infinite; }
+
+  button:focus-visible, a:focus-visible { outline:5px solid #4da3ff; outline-offset:3px; }
+  button:active { filter:brightness(1.15); transform:scale(.985); }
+  @media (prefers-reduced-motion: reduce) { body.live #dot, body.listening #talkBtn { animation:none; } }
 
   dialog { margin:auto; width:min(560px,94vw); max-height:92dvh; overflow:auto; background:#111; color:var(--w);
-    border:3px solid var(--y); border-radius:18px; padding:20px; }
-  dialog::backdrop { background:rgba(0,0,0,.88); }
-  dialog h2 { font-size:28px; margin-bottom:8px; color:var(--y); }
-  dialog label { display:block; font-size:20px; font-weight:700; margin:14px 0 6px; }
-  dialog input, dialog select { width:100%; font-size:20px; padding:12px; border-radius:10px; border:2px solid #666;
+    border:3px solid var(--y); border-radius:18px; padding:18px; }
+  dialog::backdrop { background:rgba(0,0,0,.9); }
+  dialog h2 { font-size:28px; margin-bottom:10px; color:var(--y); }
+  dialog label { display:block; font-size:19px; font-weight:700; margin:14px 0 6px; }
+  dialog input, dialog select { width:100%; font-size:19px; padding:12px; border-radius:10px; border:2px solid #666;
     background:#000; color:var(--w); }
   dialog small { display:block; color:#bbb; font-size:15px; margin-top:6px; line-height:1.4; }
-  .row { display:flex; gap:10px; margin-top:20px; }
-  .row button, #testVoice { flex:1; font-size:21px; font-weight:800; padding:14px; border-radius:12px; border:none; }
-  #testVoice { width:100%; margin-top:10px; background:#333; color:var(--w); }
-  #saveBtn { background:var(--y); color:var(--k); }
-  #closeBtn { background:#333; color:var(--w); }
+  .row { display:flex; gap:10px; margin-top:18px; }
+  .btn { flex:1; display:flex; align-items:center; justify-content:center; text-decoration:none; text-align:center;
+    font-size:21px; font-weight:800; padding:14px; border-radius:12px; border:none; background:#333; color:var(--w); }
+  .btn.y { background:var(--y); color:var(--k); }
+  .btn.r { background:var(--r); color:var(--w); }
+  .btn.g { background:var(--g); color:var(--k); }
+  #findGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  #findGrid .btn { min-height:70px; font-size:22px; background:var(--w); color:var(--k); }
+  #sosDlg { border-color:var(--r); }
+  #sosDlg h2 { color:var(--r); }
+  #sosDlg .btn { min-height:16dvh; font-size:26px; margin-top:12px; width:100%; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 </style>
 </head>
 <body>
 
 <video id="video" playsinline webkit-playsinline muted autoplay aria-hidden="true"></video>
-
 <canvas id="boxes" aria-hidden="true"></canvas>
 
-<button id="dot" aria-label="Başla. Arxa kameranı açmaq üçün toxunun.">BAŞLA</button>
+<div id="ui">
+  <div id="top">
+    <button id="readBtn" class="tb" aria-label="Oxu. Yazını, sənədi və ya etiketi oxuyur."><span>📖</span>Oxu</button>
+    <button id="findBtn" class="tb" aria-pressed="false" aria-label="Tap. Əşyanı, qapını və ya oturacağı tapır."><span>🔍</span>Tap</button>
+    <button id="sosBtn" class="tb" aria-label="Təcili kömək"><span>🆘</span>Təcili</button>
+    <button id="settingsBtn" class="tb" aria-label="Ayarlar. Görən köməkçi üçün."><span>⚙</span></button>
+  </div>
 
-<div id="caption" aria-hidden="true">Ekranın ortasındakı sarı dairəyə toxunun.</div>
-<button id="settingsBtn" aria-label="Ayarlar. Görən köməkçi üçün.">⚙</button>
+  <div id="mid">
+    <button id="dot" aria-label="Başla. Canlı rejimi açmaq üçün toxunun.">BAŞLA</button>
+    <div id="caption" aria-hidden="true">Ortadakı sarı dairə canlı rejimi açır. Aşağıdakı yaşıl düymə ilə mənimlə danışa bilərsiniz. Səs gəlmirsə, telefonun səssiz rejimini söndürün.</div>
+  </div>
+
+  <button id="talkBtn" aria-label="Danış. Toxunun və sualınızı deyin.">🎤 Danış</button>
+</div>
 
 <div id="live" class="sr" aria-live="assertive"></div>
 <canvas id="canvas" hidden></canvas>
 
+<!-- TAP pəncərəsi -->
+<dialog id="findDlg" aria-labelledby="findTitle">
+  <h2 id="findTitle">Nəyi tapım?</h2>
+  <div id="findGrid"></div>
+  <div class="row">
+    <button id="findVoice" class="btn g" type="button">🎤 Səslə deyin</button>
+    <button id="findClose" class="btn" type="button">Bağla</button>
+  </div>
+</dialog>
+
+<!-- TƏCİLİ KÖMƏK pəncərəsi -->
+<dialog id="sosDlg" aria-labelledby="sosTitle">
+  <h2 id="sosTitle">Təcili kömək</h2>
+  <a id="call112" class="btn r" href="tel:112">📞 112-yə zəng et</a>
+  <a id="smsBtn" class="btn y" href="#">✉️ Yaxınıma yerimi göndər</a>
+  <button id="sosClose" class="btn" type="button">Bağla</button>
+</dialog>
+
+<!-- AYARLAR -->
 <dialog id="settings" aria-labelledby="setTitle">
   <h2 id="setTitle">Ayarlar</h2>
   <small>Bu bölməni bir dəfə görən köməkçi doldurur.</small>
@@ -75,14 +125,17 @@
 
   <label for="model">Süni intellekt modeli</label>
   <select id="model">
-    <option value="claude-haiku-5-5">Claude Haiku 5.5 (ən sürətli, canlı təsvir üçün tövsiyə olunur)</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (ən sürətli, tövsiyə olunur)</option>
     <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (daha dəqiq, bir az yavaş)</option>
   </select>
+
+  <label for="sosNum">Yaxın adamın telefon nömrəsi (təcili mesaj üçün)</label>
+  <input id="sosNum" type="tel" placeholder="+994 50 123 45 67">
 
   <label for="voiceSel">Səs</label>
   <select id="voiceSel"></select>
   <small id="voiceNote"></small>
-  <button id="testVoice" type="button">🔊 Səsi yoxla</button>
+  <button id="testVoice" class="btn" type="button" style="width:100%;margin-top:10px">🔊 Səsi yoxla</button>
 
   <label for="rate">Danışıq sürəti</label>
   <select id="rate">
@@ -92,22 +145,36 @@
     <option value="1.4">Çox sürətli</option>
   </select>
 
-  <label for="pace">Nə qədər tez-tez danışsın</label>
+  <label for="srLang">Səsli suallar hansı dildə tanınsın</label>
+  <select id="srLang">
+    <option value="auto">Avtomatik (əvvəlcə Azərbaycan dili)</option>
+    <option value="az-AZ">Azərbaycan dili</option>
+    <option value="tr-TR">Türk dili</option>
+  </select>
+  <small>Bəzi telefonlar Azərbaycan dilində nitqi tanımır. Belə olduqda proqram avtomatik olaraq türk dilinə keçir.</small>
+
+  <label for="pace">Canlı rejimdə nə qədər tez-tez danışsın</label>
   <select id="pace">
     <option value="1500">Fasiləsiz</option>
     <option value="3000">Normal</option>
     <option value="6000">Az-az</option>
   </select>
-  <small>Canlı təsvir hər bir neçə saniyədən bir Claude-a sorğu göndərir. Bu, internet və API xərci tələb edir.</small>
+  <small>Canlı rejim hər bir neçə saniyədən bir Claude-a sorğu göndərir. Bu, internet və API xərci tələb edir.</small>
 
   <div class="row">
-    <button id="saveBtn" type="button">Yadda saxla</button>
-    <button id="closeBtn" type="button">Bağla</button>
+    <button id="saveBtn" class="btn y" type="button">Yadda saxla</button>
+    <button id="closeBtn" class="btn" type="button">Bağla</button>
   </div>
 </dialog>
 
 <script>
 "use strict";
+/* =====================================================================
+   SeeForMe — görmə məhdudiyyətli insanlar üçün Azərbaycan dilli AI köməkçi
+   Modullar: See (canlı təsvir), Avoid (maneələr), Read (oxu),
+             Talk (danış), Find (tap), Təcili kömək
+   ===================================================================== */
+
 /* ===================== AYARLAR ===================== */
 const store = {
   get(k, d) { try { const v = localStorage.getItem("gor_" + k); return v === null ? d : v; } catch { return d; } },
@@ -118,16 +185,21 @@ const cfg = {
   model:    store.get("model2", "claude-haiku-5-5"),
   rate:     parseFloat(store.get("rate", "1")),
   pace:     parseInt(store.get("pace", "3000"), 10),
-  voiceURI: store.get("voiceURI", "")
+  voiceURI: store.get("voiceURI", ""),
+  sos:      store.get("sos", ""),
+  srLang:   store.get("srLang", "auto")
 };
 const $ = id => document.getElementById(id);
 const video = $("video"), canvas = $("canvas"), caption = $("caption"), live = $("live"), dot = $("dot");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
+const cap = s => s ? s.charAt(0).toLocaleUpperCase("az") + s.slice(1) : s;
+const clean = t => (t || "").replace(/[*#_`>|]/g, "").replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
 
-/* ===================== SƏS ===================== */
+/* ===================== SƏS (danışma) ===================== */
 const hasTTS = "speechSynthesis" in window;
-let voice = null, speakingUrgent = false;
+let voice = null, speakingUrgent = false, lastText = "";
 const allVoices = () => hasTTS ? speechSynthesis.getVoices() : [];
 const isAz = v => /^az/i.test(v.lang) || /azerbaijan|azərbaycan|babek|banu/i.test(v.name);
 const isTr = v => /^tr/i.test(v.lang);
@@ -139,26 +211,75 @@ function pickVoice() {
 }
 if (hasTTS) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 
-/* Azərbaycan səsi yoxdursa, türk səsi ə, x, q hərflərini daha düzgün desin */
-function adaptForVoice(t) {
+function adaptForVoice(t) {           // türk səsi ə, x, q hərflərini daha düzgün desin
   if (voice && isAz(voice)) return t;
   return t.replace(/ə/g,"e").replace(/Ə/g,"E").replace(/x/g,"h").replace(/X/g,"H").replace(/q/g,"g").replace(/Q/g,"G");
 }
-function speak(text, { urgent = false } = {}) {
-  if (!text) return;
-  caption.textContent = text;
-  live.textContent = text;
-  if (!hasTTS) return;
-  if (urgent) speechSynthesis.cancel();
-  else if (speakingUrgent && speechSynthesis.speaking) return;
-  const u = new SpeechSynthesisUtterance(adaptForVoice(text));
-  if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "tr-TR";
-  u.rate = cfg.rate;
-  speakingUrgent = urgent;
-  u.onend = u.onerror = () => { speakingUrgent = false; };
-  speechSynthesis.speak(u);
+
+/* iPhone: səs sistemini ilk toxunuşda açırıq */
+let keepAlive = null, actx = null;
+function makeSilentWavUrl() {
+  const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0,"RIFF"); v.setUint32(4,36+n,true); w(8,"WAVE"); w(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,8000,true); v.setUint32(28,8000,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
+  w(36,"data"); v.setUint32(40,n,true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  try {
+    if (!keepAlive) { keepAlive = new Audio(makeSilentWavUrl()); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); }
+    const p = keepAlive.play(); if (p && p.catch) p.catch(() => {});
+  } catch {}
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch {}
+  try { if (hasTTS && !speechSynthesis.speaking) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } } catch {}
+}
+function beep(freq = 880, ms = 130) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + ms / 1000);
+  } catch {}
+}
+
+/* Uzun mətni cümlələrə bölürük — telefonlar uzun mətni yarıda kəsə bilir */
+function chunks(t) {
+  const parts = t.match(/[^.!?…]+[.!?…]*\s*/g) || [t];
+  const out = [];
+  for (let s of parts) { s = s.trim(); if (!s) continue;
+    if (out.length && (out[out.length - 1] + " " + s).length < 220) out[out.length - 1] += " " + s; else out.push(s); }
+  return out;
+}
+const utters = [];
 const isSpeaking = () => hasTTS && (speechSynthesis.speaking || speechSynthesis.pending);
+function speak(text, { urgent = false, remember = true } = {}) {
+  text = clean(text);
+  if (!text) return;
+  caption.textContent = text; live.textContent = text;
+  if (remember) lastText = text;
+  if (!hasTTS) return;
+  if (!urgent && speakingUrgent && isSpeaking()) return;
+  const go = () => {
+    speakingUrgent = urgent;
+    const parts = chunks(text);
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(adaptForVoice(p));
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = "tr-TR";
+      u.rate = cfg.rate; u.volume = 1;
+      if (i === parts.length - 1) u.onend = u.onerror = () => { speakingUrgent = false; };
+      utters.push(u); if (utters.length > 40) utters.shift();
+      speechSynthesis.speak(u);
+    });
+    if (speechSynthesis.paused) speechSynthesis.resume();
+  };
+  if (urgent && isSpeaking()) { speechSynthesis.cancel(); setTimeout(go, 80); } else go();
+}
+function shutUp() { if (hasTTS) speechSynthesis.cancel(); speakingUrgent = false; }
+async function waitSpeechEnd(max = 15000) { const t0 = Date.now(); while (isSpeaking() && Date.now() - t0 < max) await sleep(120); }
 
 function fillVoiceList() {
   const sel = $("voiceSel"); if (!sel) return;
@@ -172,15 +293,54 @@ function fillVoiceList() {
     : "Telefonunuzda Azərbaycan dilində səs tapılmadı. Türk səsi istifadə olunur, ə, x və q hərfləri ona uyğunlaşdırılır.";
 }
 
+/* ===================== NİTQİ TANIMA (Speech-to-Text) ===================== */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let srFallbackTr = false, listening = false;
+const srLang = () => cfg.srLang === "auto" ? (srFallbackTr ? "tr-TR" : "az-AZ") : cfg.srLang;
+
+function listen() {
+  return new Promise((resolve, reject) => {
+    const r = new SR();
+    r.lang = srLang(); r.interimResults = false; r.maxAlternatives = 1; r.continuous = false;
+    let got = "", done = false;
+    const fin = f => { if (!done) { done = true; f(); } };
+    r.onresult = e => { got = e.results[0][0].transcript; };
+    r.onerror = e => {
+      if (e.error === "language-not-supported" && r.lang !== "tr-TR") { srFallbackTr = true; fin(() => reject({ retry: true })); }
+      else if (e.error === "not-allowed" || e.error === "service-not-allowed") fin(() => reject({ code: "mic" }));
+      else if (e.error === "no-speech" || e.error === "aborted") fin(() => resolve(""));
+      else fin(() => reject({ code: "sr" }));
+    };
+    r.onend = () => fin(() => resolve(got));
+    try { r.start(); } catch { fin(() => reject({ code: "sr" })); }
+    setTimeout(() => { try { r.stop(); } catch {} }, 9000);
+  });
+}
+async function hear() {
+  if (!SR) { speak("Bu brauzerdə səslə danışmaq mümkün deyil. Android telefonda Chrome, iPhone-da Safari brauzerindən istifadə edin.", { urgent: true }); return ""; }
+  listening = true; document.body.classList.add("listening");
+  $("talkBtn").textContent = "🎤 Dinləyirəm…";
+  let q = "";
+  try { q = await listen(); }
+  catch (e) {
+    if (e.retry) { try { q = await listen(); } catch { q = ""; } }
+    else if (e.code === "mic") speak("Mikrofona icazə verilmədi. Brauzerin ayarlarında bu sayt üçün mikrofona icazə verin.", { urgent: true });
+    else speak("Səsinizi tanıya bilmədim. Yenidən toxunub danışın.", { urgent: true });
+  }
+  listening = false; document.body.classList.remove("listening");
+  $("talkBtn").textContent = "🎤 Danış";
+  return (q || "").trim();
+}
+
 /* ===================== ARXA KAMERA ===================== */
 let stream = null;
 const BACK_RE = /back|rear|environment|arxa|arka|задн|후면|後/i;
 const FRONT_RE = /front|user|selfie|ön|передн|전면|前|facetime/i;
 const RES = { width: { ideal: 1280 }, height: { ideal: 720 } };
 
-function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; }
+function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; document.body.classList.remove("cam"); clearBoxes(); }
 async function openWith(c) {
-  stopCamera();
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: c });
   video.srcObject = stream; video.muted = true;
   await video.play();
@@ -207,142 +367,209 @@ async function openBackCamera() {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && BACK_RE.test(d.label));
     if (cams.length) track = await openWith({ ...RES, deviceId: { exact: cams[cams.length - 1].deviceId } });
   }
-  track.onended = () => { if (running) openBackCamera().catch(() => {}); };
+  track.onended = () => { stream = null; };
+  document.body.classList.add("cam");
   return track;
 }
 function cameraErrorText(e) {
   switch (e && e.name) {
-    case "InsecureContext": return "Kamera açıla bilmir, çünki səhifə təhlükəsiz ünvanda açılmayıb. Proqramı https ilə başlayan ünvanda, Chrome və ya Safari brauzerində açın.";
-    case "NoSupport": return "Bu brauzer kameranı dəstəkləmir. Proqramı Chrome və ya Safari brauzerində açın.";
-    case "NotAllowedError": case "SecurityError": return "Kameraya icazə verilmədi. Brauzerin ayarlarında bu sayt üçün kameraya icazə verin və yenidən toxunun.";
+    case "InsecureContext": return "Kamera açıla bilmir, çünki səhifə təhlükəsiz ünvanda açılmayıb. Proqramı https ilə başlayan ünvanda açın.";
+    case "NoSupport": return "Bu brauzer kameranı dəstəkləmir. Android telefonda Chrome, iPhone-da Safari brauzerindən istifadə edin.";
+    case "NotAllowedError": case "SecurityError": return "Kameraya icazə verilmədi. Brauzerin ayarlarında bu sayt üçün kameraya icazə verin.";
     case "NotFoundError": case "OverconstrainedError": return "Telefonda kamera tapılmadı.";
-    case "NotReadableError": case "AbortError": return "Kamera başqa proqram tərəfindən istifadə olunur. Digər proqramları bağlayıb yenidən toxunun.";
-    default: return "Kamera açılmadı. Səhifəni yeniləyib yenidən toxunun.";
+    case "NotReadableError": case "AbortError": return "Kamera başqa proqram tərəfindən istifadə olunur. Digər proqramları bağlayın.";
+    default: return "Kamera açılmadı. Səhifəni yeniləyib yenidən cəhd edin.";
   }
 }
-function grabFrame(maxW = 960) {
+async function ensureCamera() {
+  const t = stream && stream.getVideoTracks()[0];
+  if (t && t.readyState === "live") return true;
+  try { await openBackCamera(); return true; }
+  catch (e) { speak(cameraErrorText(e), { urgent: true }); return false; }
+}
+function grabFrame(maxW = 960, q = 0.7) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return null;
-  const s = Math.min(1, maxW / vw);
+  const s = Math.min(1, maxW / Math.max(vw, vh));
   canvas.width = Math.round(vw * s); canvas.height = Math.round(vh * s);
   canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
+  return canvas.toDataURL("image/jpeg", q).split(",")[1];
 }
+const imgPart = b64 => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });
 
 let wakeLock = null;
 async function keepAwake() { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} }
-document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState !== "visible" || !running) return;
-  keepAwake();
-  const t = stream && stream.getVideoTracks()[0];
-  if (!t || t.readyState === "ended") { try { await openBackCamera(); } catch (e) { speak(cameraErrorText(e), { urgent: true }); } }
-});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (liveOn || finding)) { keepAwake(); ensureCamera(); } });
 
-/* ===================== CANLI SÜNİ İNTELLEKT TƏSVİRİ ===================== */
-const SYSTEM_PROMPT = `You are "Gör", the live eyes of a blind person walking in Azerbaijan.
-You receive frames from the BACK camera of their phone, held at chest height, pointing where they walk.
-Every few seconds you get a new frame plus what you already said. You speak to them continuously, like a calm guide walking next to them.
-
-LANGUAGE — MOST IMPORTANT:
-- Speak ONLY natural, everyday Azerbaijani (Latin script), the way people speak in Baku. Perfect orthography (ə, ı, ö, ü, ğ, ş, ç, x, q) and correct suffixes.
-- NEVER use Turkish words or Turkish spelling: "maşın" (not araba), "tərəf" (not taraf), "diqqət" (not dikkat), "pilləkən" (not merdiven), "səki" (not kaldırım), "addım" (not adım), "piyada keçidi" (not yaya geçidi), "dayanacaq" (not durak), "çuxur" (not çukur), "dirək" (not direk), "qapı" (not kapı), "lövhə" (not tabela), "mağaza" (not dükkan), "indi" (not şimdi), "var" / "yoxdur" (not değil).
-- Polite "siz" form: "qarşınızda", "sağınızda", "solunuzda", "ehtiyatlı olun".
-- Good examples: "Diqqət! Düz qarşınızda dirək var, təxminən iki addım." / "Sağınızda bir mağaza var, lövhədə «Aptek» yazılıb." / "Yol açıqdır, səki düz gedir." / "Solunuzdan bir maşın keçir."
-
-WHAT TO SAY:
-- Safety first. If there is a danger, say it FIRST, starting with "Diqqət!".
-- Then the most useful new thing: path ahead, obstacles, people, vehicles, animals, doors, stairs, curbs, holes, poles, trees, low branches, and readable signs (read the sign text exactly; if not in Azerbaijani, give its meaning).
-- Directions: "düz qarşınızda", "bir az sağda", "sağınızda", "bir az solda", "solunuzda", "başınız hündürlüyündə", "ayağınızın altında". Distance in steps ("təxminən 3 addım") or metres.
-- Maximum 2 short sentences per frame. No greetings, no markdown, no emojis.
-- DO NOT repeat what you already said unless it got closer or more dangerous. If nothing important changed, return an empty speech "".
-- NEVER invent. If unsure: "dəqiq görə bilmirəm". If the frame is dark, blurry or covered: say so once and how to hold the phone.
-- Traffic light or crosswalk: say the light colour only if clearly visible, and always add "Keçməzdən əvvəl ətrafı dinləyin."
-
-Return ONLY JSON: {"danger":"none"|"low"|"high","speech":"<Azerbaijani text or empty>"}
-"high" = something that can hurt them within a few steps.`;
-
-let running = false, aiCtrl = null, saidLog = [], lastNetErr = 0;
-
-async function describeFrame() {
-  const img = grabFrame();
-  if (!img) return;
-  aiCtrl = new AbortController();
-  const timer = setTimeout(() => aiCtrl.abort(), 20000);
+/* ===================== CLAUDE ===================== */
+async function callClaude({ system, userContent, maxTokens = 400, search = false, convo = [] }) {
+  if (!cfg.apiKey) throw { code: "nokey" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), search ? 45000 : 25000);
+  const body = { model: cfg.model, max_tokens: maxTokens, system, messages: [...convo, { role: "user", content: userContent }] };
+  if (search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+  let res;
   try {
-    const said = saidLog.length ? saidLog.map(h => "- " + h).join("\n") : "(hələ heç nə)";
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", signal: aiCtrl.signal,
+    res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal: ctrl.signal,
       headers: {
         "content-type": "application/json",
         "x-api-key": cfg.apiKey,
         "anthropic-version": "2023-06-01",
         "anthropic-dangerous-direct-browser-access": "true"
       },
-      body: JSON.stringify({
-        model: cfg.model, max_tokens: 220, system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: [
-          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img } },
-          { type: "text", text: "Already said (do not repeat):\n" + said + "\n\nNew frame. What should the person hear now?" }
-        ]}]
-      })
+      body: JSON.stringify(body)
     });
-    if (res.status === 401) { stopAll(); speak("API açarı yanlışdır. Görən köməkçi ayarlardan açarı yoxlamalıdır.", { urgent: true }); return; }
-    if (res.status === 429) { await sleep(4000); return; }
-    if (!res.ok) throw new Error("http");
-    const data = await res.json();
-    if (!running) return;
-    const raw = (data.content || []).map(c => c.text || "").join("").trim();
-    let danger = "none", text = raw;
-    try { const m = raw.match(/\{[\s\S]*\}/); const o = JSON.parse(m ? m[0] : raw); danger = o.danger || "none"; text = (o.speech || "").trim(); } catch {}
+  } catch (e) { clearTimeout(timer); throw { code: e.name === "AbortError" ? "timeout" : "net" }; }
+  clearTimeout(timer);
+  if (res.status === 401) throw { code: "badkey" };
+  if (res.status === 429) throw { code: "rate" };
+  if (!res.ok) {
+    if (search) return callClaude({ system, userContent, maxTokens, search: false, convo });  // axtarışsız yenidən
+    throw { code: "http" };
+  }
+  const data = await res.json();
+  return (data.content || []).filter(c => c.type === "text").map(c => c.text).join(" ").trim();
+}
+function errText(e) {
+  switch (e && e.code) {
+    case "nokey":   return "API açarı daxil edilməyib. Görən köməkçi ayarlarda açarı daxil etməlidir.";
+    case "badkey":  return "API açarı yanlışdır. Görən köməkçi ayarlardan açarı yoxlamalıdır.";
+    case "rate":    return "Çoxlu sorğu göndərildi. Bir az gözləyib yenidən cəhd edin.";
+    case "timeout": return "Cavab çox gecikdi. İnternet bağlantısını yoxlayın.";
+    default:        return "İnternet bağlantısı yoxdur və ya süni intellekt cavab vermədi.";
+  }
+}
+function parseJSON(raw) { try { const m = raw.match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : raw); } catch { return null; } }
+
+/* ----- Ümumi dil qaydaları ----- */
+const AZ_RULES = `LANGUAGE — MOST IMPORTANT:
+- Speak ONLY natural, everyday Azerbaijani (Latin script), the way people speak in Baku. Perfect orthography (ə, ı, ö, ü, ğ, ş, ç, x, q) and correct suffixes and grammar.
+- NEVER use Turkish words or Turkish spelling: "maşın" (not araba), "tərəf" (not taraf), "diqqət" (not dikkat), "pilləkən" (not merdiven), "səki" (not kaldırım), "addım" (not adım), "piyada keçidi" (not yaya geçidi), "dayanacaq" (not durak), "çuxur" (not çukur), "dirək" (not direk), "qapı" (not kapı), "lövhə" (not tabela), "mağaza" (not dükkan), "indi" (not şimdi), "dərman" (not ilaç), "pul kisəsi" (not cüzdan), "açar" (not anahtar), "stəkan" (not bardak), "boşqab" (not tabak), "qaşıq" (not kaşık), "corab" (not çorap), "rəng" (not renk), "yoxdur" (not değil/yok).
+- Polite "siz" form: "qarşınızda", "sağınızda", "solunuzda", "ehtiyatlı olun".
+- Directions in simple words: "düz qarşınızda", "bir az sağda", "sağınızda", "bir az solda", "solunuzda", "başınız hündürlüyündə", "ayağınızın altında". Distance in steps ("təxminən 3 addım") or metres.
+- Plain spoken text only: no markdown, no lists, no emojis, no symbols.
+- NEVER invent or guess. If unsure, say "dəqiq görə bilmirəm". If the image is dark, blurry or covered, say so and tell how to hold the phone.`;
+
+const HAZARDS = `Hazards and things to notice (priority order):
+1) Moving vehicles (car, bus, minibus, truck, tram, train, motorcycle, bicycle, electric scooter), especially approaching ones.
+2) Drop-offs and height changes: stairs going up or down, a single step, end of stairs, escalator, curb, height difference, platform edge, open edge, balcony edge, ramp, open manhole, hole, pit.
+3) Obstacles in the path: wall, column, pole (electric or lamp), tree, low branches or anything at head height, road sign, billboard, trash bin, parked car, barrier, construction materials, bumps or uneven ground, things on the pavement, puddles, ice.
+4) Indoors: chairs, tables, sofa, bed, cupboard, doors (open, half-open, glass doors), windows, carpets/rugs edges, objects or cables on the floor, extension cords, toys, open drawers, hot stove.
+5) People and animals: person, child, elderly person, someone coming towards them, running, standing; dog, cat, other animals, guide dog.
+6) Useful info: traffic light (say colour only if clearly visible and ALWAYS add "Keçməzdən əvvəl ətrafı dinləyin."), crosswalk, bus stop, bus number, shop signs, street names, doors and entrances, free seats, elevator.`;
+
+/* ===================== 1) SEE + 2) AVOID — canlı rejim ===================== */
+const SEE_SYSTEM = `You are "SeeForMe", the live eyes of a blind person in Azerbaijan, walking or moving indoors.
+You get frames from the BACK camera of their phone, held at chest height, pointing forward. Every few seconds: a new frame and what was already said. You talk like a calm guide walking next to them.
+
+${AZ_RULES}
+
+WHAT TO SAY:
+- Safety first. If there is a danger, say it FIRST, starting with "Diqqət!".
+- Then the most useful NEW thing.
+- Maximum 2 short sentences per frame.
+- DO NOT repeat what was already said unless it got closer or more dangerous. If nothing important changed, return empty speech "".
+
+${HAZARDS}
+
+Return ONLY JSON: {"danger":"none"|"low"|"high","speech":"<Azerbaijani text or empty>"}
+"high" = something that can hurt them within a few steps (vehicle, drop-off, stairs, hole, pole, obstacle at head height).`;
+
+let liveOn = false, saidLog = [], lastNetErr = 0, taskBusy = false, firstRun = true;
+function remember(t) { saidLog.push(t); if (saidLog.length > 5) saidLog.shift(); }
+
+async function describeFrame() {
+  const img = grabFrame(); if (!img) return;
+  const said = saidLog.length ? saidLog.map(h => "- " + h).join("\n") : "(hələ heç nə)";
+  try {
+    const raw = await callClaude({ system: SEE_SYSTEM, maxTokens: 220, userContent: [imgPart(img),
+      { type: "text", text: "Already said (do not repeat):\n" + said + "\n\nNew frame. What should the person hear now?" }] });
+    if (!liveOn || taskBusy || listening || finding) return;
+    const o = parseJSON(raw) || { danger: "none", speech: raw };
+    const text = clean(o.speech);
     if (!text) return;
-    saidLog.push(text); if (saidLog.length > 5) saidLog.shift();
-    document.body.classList.toggle("danger", danger === "high");
-    if (danger === "high") { vibrate([300, 100, 300]); speak(text, { urgent: true }); }
-    else speak(text);
+    remember(text);
+    document.body.classList.toggle("danger", o.danger === "high");
+    if (o.danger === "high") { vibrate([300, 100, 300]); speak(text, { urgent: true }); } else speak(text);
   } catch (e) {
-    if (!running) return;
-    if (Date.now() - lastNetErr > 30000) {
-      lastNetErr = Date.now();
-      speak("İnternet bağlantısı zəifdir. Hələlik yalnız telefonun özü tanıdığı maneələr barədə xəbər verəcəyəm.");
-    }
+    if (e.code === "badkey" || e.code === "nokey") { speak(errText(e), { urgent: true }); liveAI = false; return; }
+    if (Date.now() - lastNetErr > 30000) { lastNetErr = Date.now(); speak("İnternet bağlantısı zəifdir. Hələlik yalnız telefonun özü tanıdığı maneələr barədə xəbər verəcəyəm."); }
     await sleep(3000);
-  } finally { clearTimeout(timer); aiCtrl = null; }
+  }
 }
-
-let aiLoopActive = false;
+let liveAI = false, aiLoopActive = false;
 async function aiLoop() {
-  if (aiLoopActive) return;
-  aiLoopActive = true;
-  try { while (running) {
-    if (!cfg.apiKey) return;
-    const t0 = Date.now();
-    while (running && isSpeaking() && Date.now() - t0 < 9000) await sleep(150);  // sözünü bitirsin
-    if (!running) return;
-    const start = Date.now();
-    await describeFrame();
-    const wait = cfg.pace - (Date.now() - start);
-    if (wait > 0) await sleep(wait);
-  } } finally { aiLoopActive = false; }
+  if (aiLoopActive) return; aiLoopActive = true;
+  try {
+    while (liveOn && liveAI) {
+      if (taskBusy || listening || finding) { await sleep(300); continue; }
+      await waitSpeechEnd(9000);
+      if (!liveOn || !liveAI) break;
+      if (taskBusy || listening || finding) continue;
+      const start = Date.now();
+      await describeFrame();
+      const wait = cfg.pace - (Date.now() - start);
+      if (wait > 0) await sleep(wait);
+    }
+  } finally { aiLoopActive = false; }
 }
 
-/* ===================== MANEƏLƏRİ TANIMA (telefonda, internetsiz) ===================== */
-/* h = obyektin təxmini real hündürlüyü (metr) — məsafəni hesablamaq üçün */
+async function startLive() {
+  if (!(await ensureCamera())) return;
+  liveOn = true; saidLog = [];
+  document.body.classList.add("live");
+  dot.textContent = "DAYANDIR";
+  dot.setAttribute("aria-label", "Canlı rejim işləyir. Dayandırmaq üçün toxunun.");
+  keepAwake();
+  let intro = "Canlı rejim işləyir. Telefonu sinə hündürlüyündə tutun, arxa kamera irəliyə baxsın.";
+  if (firstRun) {
+    intro += " Xatırladıram: bu proqram yalnız köməkçidir, ağ əsanızı və ya bələdçi itinizi həmişə özünüzlə götürün." +
+      " Ekranın ən aşağısındakı geniş düymə ilə mənə sual verə bilərsiniz. Yuxarıda, soldan sağa: Oxu, Tap, Təcili kömək və Ayarlar düymələri var.";
+    firstRun = false;
+  }
+  if (!cfg.apiKey) intro += " Ətraflı təsvir üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız telefonun özü tanıdığı maneələr barədə xəbər verəcəyəm.";
+  speak(intro, { urgent: true });
+  loadDetector().then(() => { if (liveOn) { speak("Maneələri tanıma hazırdır."); startDetectLoop(); } })
+                .catch(() => speak("Maneələri tanıyan model yüklənmədi. İnternet bağlantısını yoxlayın."));
+  liveAI = !!cfg.apiKey;
+  if (liveAI) aiLoop();
+}
+function stopLive() {
+  liveOn = false; liveAI = false;
+  document.body.classList.remove("live", "danger");
+  dot.textContent = "BAŞLA";
+  dot.setAttribute("aria-label", "Başla. Canlı rejimi açmaq üçün toxunun.");
+  if (!finding && !taskBusy) stopCamera();
+  try { wakeLock && wakeLock.release(); } catch {}
+}
+
+/* ----- Telefonun özündə işləyən obyekt tanıma (internetsiz) ----- */
+/* n = Azərbaycan adı, h = təxmini real hündürlük (metr) məsafə üçün, s = kiçik əşya */
 const OBJ = {
   person:{n:"insan",h:1.7}, bicycle:{n:"velosiped",h:1.0}, car:{n:"maşın",h:1.5}, motorcycle:{n:"motosiklet",h:1.2},
-  bus:{n:"avtobus",h:3.0}, truck:{n:"yük maşını",h:3.0}, dog:{n:"it",h:0.6}, cat:{n:"pişik",h:0.3},
-  horse:{n:"at",h:1.6}, cow:{n:"inək",h:1.4}, sheep:{n:"qoyun",h:0.9}, bird:{n:"quş",h:0.25},
-  bench:{n:"skamya",h:0.8}, chair:{n:"stul",h:0.9}, "dining table":{n:"masa",h:0.75},
-  "fire hydrant":{n:"yanğın kranı",h:0.7}, "potted plant":{n:"gül dibçəyi",h:0.7},
-  suitcase:{n:"çamadan",h:0.6}, umbrella:{n:"çətir",h:1.0}, "parking meter":{n:"parkomat",h:1.3},
-  "traffic light":{n:"svetofor",h:0.9,sign:true}, "stop sign":{n:"STOP nişanı",h:0.75,sign:true}
+  bus:{n:"avtobus",h:3.0}, truck:{n:"yük maşını",h:3.0}, train:{n:"qatar",h:3.5},
+  dog:{n:"it",h:0.6}, cat:{n:"pişik",h:0.3}, horse:{n:"at",h:1.6}, cow:{n:"inək",h:1.4}, sheep:{n:"qoyun",h:0.9}, bird:{n:"quş",h:0.25},
+  bench:{n:"skamya",h:0.8}, chair:{n:"stul",h:0.9}, couch:{n:"divan",h:0.85}, bed:{n:"çarpayı",h:0.6},
+  "dining table":{n:"masa",h:0.75}, toilet:{n:"unitaz",h:0.4}, refrigerator:{n:"soyuducu",h:1.8}, oven:{n:"soba",h:0.9},
+  "fire hydrant":{n:"yanğın kranı",h:0.7}, "potted plant":{n:"gül dibçəyi",h:0.7}, suitcase:{n:"çamadan",h:0.6},
+  umbrella:{n:"çətir",h:1.0}, "parking meter":{n:"parkomat",h:1.3},
+  "traffic light":{n:"svetofor",h:0.9,sign:true}, "stop sign":{n:"STOP nişanı",h:0.75,sign:true},
+  /* yalnız axtarış üçün (kiçik əşyalar) */
+  cup:{n:"stəkan",h:0.1,s:1,find:1}, bottle:{n:"şüşə",h:0.25,s:1,find:1}, "cell phone":{n:"telefon",h:0.15,s:1,find:1},
+  remote:{n:"pult",h:0.18,s:1,find:1}, keyboard:{n:"klaviatura",h:0.05,s:1,find:1}, laptop:{n:"noutbuk",h:0.25,s:1,find:1},
+  tv:{n:"televizor",h:0.6,s:1,find:1}, book:{n:"kitab",h:0.24,s:1,find:1}, clock:{n:"saat",h:0.3,s:1,find:1},
+  spoon:{n:"qaşıq",h:0.05,s:1,find:1}, fork:{n:"çəngəl",h:0.05,s:1,find:1}, knife:{n:"bıçaq",h:0.05,s:1,find:1},
+  bowl:{n:"kasa",h:0.08,s:1,find:1}, handbag:{n:"çanta",h:0.3,s:1,find:1}, backpack:{n:"bel çantası",h:0.45,s:1,find:1},
+  sink:{n:"lavabo",h:0.2,s:1,find:1}, microwave:{n:"mikrodalğalı soba",h:0.3,s:1,find:1}
 };
-const VEHICLES = new Set(["car","bus","truck","motorcycle","bicycle"]);
+const VEHICLES = new Set(["car","bus","truck","motorcycle","bicycle","train"]);
 const DIRS = {
-  left:   { at:"Solunuzda",      from:"Sol tərəfdən" },
-  center: { at:"Düz qarşınızda", from:"Qarşıdan" },
-  right:  { at:"Sağınızda",      from:"Sağ tərəfdən" }
+  left:   { at:"Solunuzda",      from:"Sol tərəfdən", is:"solunuzdadır",      turn:" Bir az sola dönün." },
+  center: { at:"Düz qarşınızda", from:"Qarşıdan",     is:"düz qarşınızdadır", turn:"" },
+  right:  { at:"Sağınızda",      from:"Sağ tərəfdən", is:"sağınızdadır",      turn:" Bir az sağa dönün." }
 };
-let detector = null, detectTimer = null;
+let detector = null, detectRunning = false;
 const lastSaid = {}, prevSeen = {};
 const boxes = $("boxes"), bctx = boxes.getContext("2d");
 
@@ -358,14 +585,12 @@ async function loadDetector() {
   await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js");
   detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
 }
-
-/* Məsafəni obyektin kadrdakı hündürlüyünə görə təxmin edir (metr) */
 function estimateDistance(info, y, h, vw, vh) {
-  const vfov = (vh > vw ? 68 : 50) * Math.PI / 180;      // telefon kamerasının təxmini görüş bucağı
+  const vfov = (vh > vw ? 68 : 50) * Math.PI / 180;
   const hr = h / vh;
   let d = info.h / (2 * Math.tan(vfov / 2) * Math.max(hr, 0.01));
   const touchesBottom = y + h > vh * 0.97, touchesTop = y < vh * 0.03;
-  if (touchesBottom && touchesTop) d = Math.min(d, 1.0);  // obyekt bütün kadrı tutur — çox yaxındır
+  if (touchesBottom && touchesTop) d = Math.min(d, 1.0);
   else if (touchesBottom && hr > 0.4) d = Math.min(d, 1.5);
   return d;
 }
@@ -377,28 +602,27 @@ function drawBoxes(list, vw, vh) {
   if (boxes.height !== H) boxes.height = H;
   bctx.clearRect(0, 0, W, H);
   const sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
-  bctx.lineWidth = 4; bctx.font = "bold 18px system-ui, sans-serif";
+  bctx.lineWidth = 4; bctx.font = "bold 17px system-ui, sans-serif";
   for (const o of list) {
     const [x, y, w, h] = o.bbox;
-    const X = ox + x * sc, Y = oy + y * sc, Wd = w * sc, Hd = h * sc;
-    bctx.strokeStyle = o.steps <= 2 ? "#FF3B30" : "#FFD400";
-    bctx.strokeRect(X, Y, Wd, Hd);
-    const label = `${o.name} · ${o.steps} addım`;
+    const X = ox + x * sc, Y = oy + y * sc;
+    bctx.strokeStyle = o.target ? "#34C759" : o.steps <= 2 ? "#FF3B30" : "#FFD400";
+    bctx.strokeRect(X, Y, w * sc, h * sc);
+    const label = o.small ? o.name : `${o.name} · ${o.steps} addım`;
     const tw = bctx.measureText(label).width + 12;
-    bctx.fillStyle = "rgba(0,0,0,.75)"; bctx.fillRect(X, Math.max(0, Y - 26), tw, 26);
+    bctx.fillStyle = "rgba(0,0,0,.75)"; bctx.fillRect(X, Math.max(0, Y - 25), tw, 25);
     bctx.fillStyle = "#fff"; bctx.fillText(label, X + 6, Math.max(18, Y - 7));
   }
 }
 function clearBoxes() { bctx.clearRect(0, 0, boxes.width, boxes.height); }
 
-function remember(text) { saidLog.push(text); if (saidLog.length > 5) saidLog.shift(); }
-
+function startDetectLoop() { if (!detectRunning && detector) { detectRunning = true; detectLoop(); } }
 async function detectLoop() {
-  if (!running || !detector) return;
+  if (!(liveOn || finding) || !detector) { detectRunning = false; clearBoxes(); return; }
   try {
     const vw = video.videoWidth, vh = video.videoHeight;
-    if (vw) {
-      const preds = await detector.detect(video, 15, 0.45);
+    if (vw && stream) {
+      const preds = await detector.detect(video, 20, 0.45);
       const now = performance.now();
       const seen = [];
       for (const p of preds) {
@@ -407,116 +631,320 @@ async function detectLoop() {
         const cx = (x + w / 2) / vw;
         const dir = cx < 0.33 ? "left" : cx > 0.67 ? "right" : "center";
         const dist = estimateDistance(info, y, h, vw, vh);
-        seen.push({ cls: p.class, name: info.n, sign: !!info.sign, dir, dist, steps: toSteps(dist), area: (w * h) / (vw * vh), bbox: p.bbox });
+        const target = !!(finding && finding.classes && finding.classes.includes(p.class));
+        if (info.find && !target) continue;
+        seen.push({ cls: p.class, name: info.n, sign: !!info.sign, small: !!info.s, target, dir, dist,
+          steps: toSteps(dist), area: (w * h) / (vw * vh), bbox: p.bbox });
       }
       drawBoxes(seen, vw, vh);
-
-      // Hər növdən ən yaxınını götürürük
-      const nearest = {};
-      for (const o of seen) { const k = o.cls + o.dir; if (!nearest[k] || o.dist < nearest[k].dist) nearest[k] = o; }
-
-      const msgs = [];
-      for (const o of Object.values(nearest)) {
-        const D = DIRS[o.dir], key = o.cls + o.dir;
-        // Nəqliyyat yaxınlaşırmı?
-        const prev = prevSeen[key];
-        const approaching = VEHICLES.has(o.cls) && prev && now - prev.t < 1300 && o.area / prev.area > 1.25 && o.dist < 20;
-        prevSeen[key] = { area: o.area, t: now };
-
-        if (o.sign) {
-          if (o.dist < 25) msgs.push({ key: o.cls, pri: 1, cool: 20000, urgent: false,
-            text: `${D.at} ${o.name} var.` + (o.cls === "traffic light" ? " Keçməzdən əvvəl ətrafı dinləyin." : "") });
-        } else if (approaching) {
-          msgs.push({ key: key + "gəlir", pri: 4, cool: 3000, urgent: true, text: `Diqqət! ${D.from} ${o.name} yaxınlaşır!` });
-        } else if (o.dist <= 1.5) {
-          msgs.push({ key, pri: 3, cool: 3000, urgent: true, steps: o.steps, text: `Diqqət! ${D.at} ${o.name} var, çox yaxındır!` });
-        } else if (o.dir === "center" && o.dist <= 5) {
-          msgs.push({ key, pri: 2, cool: 6000, urgent: o.steps <= 3, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
-        } else if (o.dir !== "center" && o.dist <= 2.5) {
-          msgs.push({ key, pri: 1, cool: 7000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
-        } else if (VEHICLES.has(o.cls) && o.dist <= 10) {
-          msgs.push({ key, pri: 1, cool: 8000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
-        }
-      }
-      msgs.sort((a, b) => b.pri - a.pri);
-      for (const m of msgs) {
-        const last = lastSaid[m.key];
-        const closer = last && m.steps && last.steps && last.steps - m.steps >= 2;   // 2 addım yaxınlaşıbsa, yenə xəbər ver
-        if (last && now - last.t < m.cool && !closer) continue;
-        if (!m.urgent && isSpeaking()) continue;                                      // sözü kəsməsin
-        lastSaid[m.key] = { t: now, steps: m.steps };
-        if (m.urgent) { vibrate(m.pri >= 3 ? [400] : [150]); document.body.classList.add("danger"); }
-        else { vibrate(80); document.body.classList.remove("danger"); }
-        speak(m.text, { urgent: m.urgent });
-        remember(m.text);
-        break;
-      }
+      if (finding && finding.mode === "local") findStep(seen, now);
+      if (liveOn && !listening) avoidStep(seen, now);
     }
   } catch {}
-  detectTimer = setTimeout(detectLoop, 300);
+  setTimeout(detectLoop, 300);
 }
 
-/* ===================== BAŞLAT / DAYANDIR ===================== */
-let firstRun = true;
-async function startAll() {
-  speak("Kamera açılır.", { urgent: true });  // iPhone-da səsi aktivləşdirir
-  try { await openBackCamera(); }
-  catch (e) { speak(cameraErrorText(e), { urgent: true }); return; }
-  running = true; saidLog = [];
-  document.body.classList.add("on");
-  dot.textContent = "DAYANDIR";
-  dot.setAttribute("aria-label", "Gör işləyir. Dayandırmaq üçün toxunun.");
+function avoidStep(seen, now) {
+  const nearest = {};
+  for (const o of seen) { if (o.target || o.small) continue; const k = o.cls + o.dir; if (!nearest[k] || o.dist < nearest[k].dist) nearest[k] = o; }
+  const msgs = [];
+  for (const o of Object.values(nearest)) {
+    const D = DIRS[o.dir], key = o.cls + o.dir;
+    const prev = prevSeen[key];
+    const approaching = VEHICLES.has(o.cls) && prev && now - prev.t < 1300 && o.area / prev.area > 1.25 && o.dist < 20;
+    prevSeen[key] = { area: o.area, t: now };
+    if (o.sign) {
+      if (o.dist < 25) msgs.push({ key: o.cls, pri: 1, cool: 20000, urgent: false,
+        text: `${D.at} ${o.name} var.` + (o.cls === "traffic light" ? " Keçməzdən əvvəl ətrafı dinləyin." : "") });
+    } else if (approaching) {
+      msgs.push({ key: key + "gəlir", pri: 4, cool: 3000, urgent: true, text: `Diqqət! ${D.from} ${o.name} yaxınlaşır!` });
+    } else if (o.dist <= 1.5) {
+      msgs.push({ key, pri: 3, cool: 3000, urgent: true, steps: o.steps, text: `Diqqət! ${D.at} ${o.name} var, çox yaxındır!` });
+    } else if (o.dir === "center" && o.dist <= 5) {
+      msgs.push({ key, pri: 2, cool: 6000, urgent: o.steps <= 3, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+    } else if (o.dir !== "center" && o.dist <= 2.5) {
+      msgs.push({ key, pri: 1, cool: 7000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+    } else if (VEHICLES.has(o.cls) && o.dist <= 10) {
+      msgs.push({ key, pri: 1, cool: 8000, urgent: false, steps: o.steps, text: `${D.at} ${o.name} var, təxminən ${o.steps} addım.` });
+    }
+  }
+  msgs.sort((a, b) => b.pri - a.pri);
+  for (const m of msgs) {
+    if (taskBusy && !m.urgent) continue;
+    const last = lastSaid[m.key];
+    const closer = last && m.steps && last.steps && last.steps - m.steps >= 2;
+    if (last && now - last.t < m.cool && !closer) continue;
+    if (!m.urgent && isSpeaking()) continue;
+    lastSaid[m.key] = { t: now, steps: m.steps };
+    if (m.urgent) { vibrate(m.pri >= 3 ? [400] : [150]); document.body.classList.add("danger"); }
+    else { vibrate(80); document.body.classList.remove("danger"); }
+    speak(m.text, { urgent: m.urgent });
+    remember(m.text);
+    break;
+  }
+}
+
+/* ===================== 3) READ — oxu ===================== */
+const READ_SYSTEM = `You are "SeeForMe", reading text aloud for a blind person in Azerbaijan. The photo is from their phone's back camera.
+
+${AZ_RULES}
+
+READING RULES:
+- Read ALL clearly readable text exactly as written, in its original language, in natural reading order (title first, then body). This includes books, textbooks, notebooks, handwriting, documents, receipts, product labels, menus, shop signs, street names, addresses, bus numbers, elevator buttons, screens.
+- If the text is not in Azerbaijani, read it and then say: "Azərbaycan dilində mənası: ..." with a translation.
+- First say in a few words what it is ("Bu, dərman qutusudur.", "Bu, mağaza qəbzidir.").
+- Medicines: read the name, strength and the dosage instructions EXACTLY as printed. Never guess or complete numbers. If any number or instruction is unclear, say so and advise asking a pharmacist or doctor.
+- Food and products: read the name and the expiry date ("Son istifadə tarixi: ...") if visible.
+- Banknotes: say the currency and value (e.g. "Bu, 10 manatlıq əskinasdır."). If unsure, say so.
+- ID card, passport, bank card: say what document it is and the name on it. Do NOT read full card numbers, ID numbers or security codes unless the request explicitly asks for them (privacy in public).
+- If text is cut off at an edge, say which way to move the phone ("Telefonu bir az sola çəkin."). If there is no readable text: "Yazı görünmür." and advise how to hold the phone (closer, more light, steadier).
+- Long documents: read everything readable; at the end say if the page continues.`;
+
+async function doRead(extra) {
+  if (taskBusy) return;
+  if (!cfg.apiKey) { speak(errText({ code: "nokey" }), { urgent: true }); return; }
+  if (!(await ensureCamera())) return;
+  taskBusy = true;
+  try {
+    speak("Telefonu yazıya tutun, təxminən 30 santimetr uzaqlıqda. İki saniyədən sonra oxuyacağam.", { urgent: true, remember: false });
+    await waitSpeechEnd(8000); await sleep(1800);
+    beep(1200, 90);
+    const img = grabFrame(1600, 0.85);
+    if (!img) { speak("Kamera hələ hazır deyil.", { urgent: true }); return; }
+    speak("Oxuyuram.", { remember: false });
+    const t = await callClaude({ system: READ_SYSTEM, maxTokens: 1500,
+      userContent: [imgPart(img), { type: "text", text: extra ? "The person asked: " + extra : "Read this for me." }] });
+    speak(t, { urgent: true });
+    pushConvo(extra || "Bunu mənə oxu.", clean(t));
+  } catch (e) { speak(errText(e), { urgent: true }); }
+  finally { taskBusy = false; if (!liveOn && !finding) stopCamera(); }
+}
+
+/* ===================== 4) TALK — danış ===================== */
+const TALK_SYSTEM = `You are "SeeForMe", a warm, calm voice assistant for a blind or visually impaired person in Azerbaijan.
+The person asks you questions by voice. With each question you usually get the current frame from their phone's BACK camera (what is in front of them).
+
+${AZ_RULES}
+
+HOW TO ANSWER:
+- Answer the question directly in 1–5 short spoken sentences, unless they ask you to read or explain something long.
+- Use the image whenever the question is about their surroundings or an object: "Qarşımda nə var?", "Sağımda nə var?", "Neçə nəfər var?", "Bu otaq necə görünür?", "Oturmaq üçün yer varmı?", "Qapı haradadır?", "Masanın üstündə nə var?", "Bu nə rəngdədir?", "Qarşımdakı insan nə edir?", "Bu dərmanı tanıya bilərsən?", "Bu yazını tərcümə et", "Bu əşya nə üçündür?".
+- For directions use "düz qarşınızda / sağınızda / solunuzda" and distance in steps. Mention obstacles on the way when telling them where something is.
+- Colours and clothes: say the colour simply and clearly ("tünd göy", "açıq boz"), the type of clothing, and whether items match if asked.
+- Food: recognise food, fruit, vegetables; where things are on the plate using clock positions only if helpful ("boşqabın sağ tərəfində").
+- Medicines: be careful. Never guess dose or numbers; if unclear, say so and advise asking a pharmacist or doctor.
+- If they ask for current information or say "internetdə araşdır", use web search, then answer briefly in Azerbaijani.
+- If the image is not relevant to the question, ignore it.
+- If there is an immediate danger in the image, mention it first with "Diqqət!".`;
+
+let convo = [];
+function pushConvo(q, a) { convo.push({ role: "user", content: q }, { role: "assistant", content: a }); if (convo.length > 8) convo = convo.slice(-8); }
+
+async function askTalk(q) {
+  if (!cfg.apiKey) { speak(errText({ code: "nokey" }), { urgent: true }); return; }
+  taskBusy = true;
+  try {
+    const camOk = await ensureCamera();
+    speak("Bir saniyə.", { remember: false });
+    const img = camOk ? grabFrame(1024, 0.75) : null;
+    const content = [...(img ? [imgPart(img)] : []), { type: "text", text: q }];
+    const a = clean(await callClaude({ system: TALK_SYSTEM, userContent: content, maxTokens: 700, search: true, convo }));
+    speak(a || "Bağışlayın, cavab tapa bilmədim.", { urgent: true });
+    pushConvo(q, a);
+  } catch (e) { speak(errText(e), { urgent: true }); }
+  finally { taskBusy = false; if (!liveOn && !finding) setTimeout(() => { if (!liveOn && !finding && !taskBusy) stopCamera(); }, 20000); }
+}
+
+/* Səsli əmrləri tanıyırıq: kömək, dayan, təkrar, tap, oxu, başla — qalan hər şey Claude-a gedir */
+const has = (t, w) => new RegExp("(^|\\s)" + w + "(?=\\s|$|[.,!?])").test(t);
+async function handleCommand(q) {
+  const t = q.toLocaleLowerCase("az").replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim();
+  caption.textContent = "Siz: " + q;
+  if (/təcili|imdad|kömək lazımdır|xilas/.test(t) || /^(mənə )?kömək( edin| et| elə)?$/.test(t)) return openSOS();
+  if (/dayandır|^dayan$|^sus$|bəsdir/.test(t)) { stopFind(true); if (liveOn) stopLive(); shutUp(); speak("Dayandırıldı.", { urgent: true }); return; }
+  if (/təkrar/.test(t) || (/cavab/.test(t) && has(t, "oxu"))) return speak(lastText || "Hələ heç nə deyilməyib.", { urgent: true });
+  if (has(t, "tap") || /harada|harda/.test(t)) { const target = extractTarget(t); if (target) return startFind(target); }
+  if (/canlı rejim|yol rejimi|^başla$/.test(t)) { if (!liveOn) return startLive(); }
+  if (has(t, "oxu") && !/internet|araşdır/.test(t)) return doRead(q);
+  return askTalk(q);
+}
+function extractTarget(t) {
+  return t.replace(/(^|\s)(tap|mənə|üçün|zəhmət|olmasa|harada|haradadır|harda|hardadır|yerləşir|var|bu|mənim|məni|kömək|et|elə)(?=\s|$)/g, " ")
+          .replace(/\s+/g, " ").trim();
+}
+
+async function talkPressed() {
+  unlockAudio(); shutUp();
+  if (listening) return;
+  beep(880, 120);
+  const q = await hear();
+  if (!q) { if (SR) speak("Sizi eşitmədim. Yenidən toxunub danışın.", { remember: false }); return; }
+  await handleCommand(q);
+}
+
+/* ===================== 5) FIND — tap ===================== */
+const FIND_MAP = [
+  ["stul","chair"],["oturacaq","chair","bench","couch"],["kreslo","chair"],["skamya","bench"],["masa","dining table"],
+  ["divan","couch"],["çarpayı","bed"],["telefon","cell phone"],["stəkan","cup"],["fincan","cup"],["şüşə","bottle"],
+  ["butulka","bottle"],["çanta","handbag","backpack"],["pult","remote"],["klaviatura","keyboard"],["noutbuk","laptop"],
+  ["kompüter","laptop"],["televizor","tv"],["kitab","book"],["saat","clock"],["qaşıq","spoon"],["çəngəl","fork"],
+  ["bıçaq","knife"],["kasa","bowl"],["unitaz","toilet"],["soyuducu","refrigerator"],["lavabo","sink"],["çətir","umbrella"],
+  ["çamadan","suitcase"],["pişik","cat"],["insan","person"],["adam","person"],["maşın","car"],["avtobus","bus"],["velosiped","bicycle"]
+];
+function matchFind(target) {
+  const words = target.split(" ");
+  for (const [stem, ...classes] of FIND_MAP) if (words.some(w => w.startsWith(stem))) return { classes, name: OBJ[classes[0]].n };
+  if (words.some(w => w === "it" || w === "iti")) return { classes: ["dog"], name: "it" };
+  return null;
+}
+const FIND_SYSTEM = target => `You are "SeeForMe", helping a blind person find something. They are looking for: "${target}".
+The photo is from their phone's back camera, held at chest height.
+
+${AZ_RULES}
+
+If you can see it: in 1–2 short sentences say where it is (direction and distance in steps, or "əlinizi uzadın" if within reach) and warn about any obstacle on the way. Name the thing in the nominative case.
+If it is not visible: found=false and empty speech.
+Return ONLY JSON: {"found":true|false,"speech":"..."}`;
+
+let finding = null;
+const FIND_CHOICES = ["Qapı","Oturacaq","Masa","Pilləkən","Telefon","Açar","Çanta","Pul kisəsi","Stəkan","Lift"];
+
+function findPhrase(label, o) {
+  const D = DIRS[o.dir];
+  let s = `${cap(label)} ${D.is}`;
+  if (o.small) s += o.area > 0.05 ? ", çox yaxındır, əlinizi ehtiyatla uzadın." : ".";
+  else s += o.dist <= 1.2 ? ", çox yaxındır." : `, təxminən ${o.steps} addım.`;
+  return s + D.turn;
+}
+function findStep(seen, now) {
+  const f = finding;
+  if (now - f.startedP > 90000) { stopFind(false); speak("Axtarışı dayandırdım. Yenidən axtarmaq üçün Tap düyməsinə toxunun."); return; }
+  const hits = seen.filter(o => o.target).sort((a, b) => a.dist - b.dist);
+  if (hits.length) {
+    f.lastSeen = now;
+    if (now - f.lastSaid > 2500 && !isSpeaking()) { f.lastSaid = now; vibrate(60); speak(findPhrase(f.label, hits[0])); }
+  } else if (now - f.lastSeen > 15000 && cfg.apiKey) {
+    f.mode = "ai"; aiFindLoop();                              // telefon tapmadısa, Claude-a soruşuruq
+  } else if (now - f.lastSeen > 7000 && now - f.lastSaid > 7000 && !isSpeaking()) {
+    f.lastSaid = now; speak("Axtardığınız əşya hələ görünmür. Telefonu yavaş-yavaş sağa və sola çevirin.");
+  }
+}
+async function aiFindLoop() {
+  const f = finding; if (!f) return;
+  let misses = 0;
+  while (finding === f && f.mode === "ai") {
+    if (Date.now() - f.started > 90000) { stopFind(false); speak("Axtarışı dayandırdım. Yenidən axtarmaq üçün Tap düyməsinə toxunun."); return; }
+    await waitSpeechEnd(8000);
+    if (finding !== f) return;
+    const img = grabFrame(); if (!img) { await sleep(500); continue; }
+    try {
+      const o = parseJSON(await callClaude({ system: FIND_SYSTEM(f.raw), maxTokens: 200, userContent: [imgPart(img), { type: "text", text: "Where is it?" }] })) || {};
+      if (finding !== f) return;
+      if (o.found && o.speech) { misses = 0; vibrate(60); speak(o.speech); }
+      else if (misses++ % 3 === 0) speak("Axtardığınız əşya hələ görünmür. Telefonu yavaş-yavaş sağa və sola çevirin.");
+    } catch (e) { speak(errText(e), { urgent: true }); stopFind(false); return; }
+    await sleep(1200);
+  }
+}
+async function startFind(raw) {
+  stopFind(false);
+  if (!(await ensureCamera())) return;
+  const m = matchFind(raw);
+  if (!m && !cfg.apiKey) { speak("Bu əşyanı tapmaq üçün API açarı lazımdır. Görən köməkçi ayarlarda açarı daxil etməlidir.", { urgent: true }); return; }
+  const now = performance.now();
+  finding = { raw, label: m ? m.name : raw, classes: m ? m.classes : null, mode: m ? "local" : "ai",
+              started: Date.now(), startedP: now, lastSaid: now, lastSeen: now };
+  $("findBtn").setAttribute("aria-pressed", "true");
+  $("findBtn").setAttribute("aria-label", "Axtarış gedir. Dayandırmaq üçün toxunun.");
   keepAwake();
-
-  let intro = "Gör işləyir. Telefonu sinə hündürlüyündə tutun, arxa kamera irəliyə baxsın. Dayandırmaq üçün ekranın ortasına yenidən toxunun.";
-  if (firstRun) intro += " Xatırladıram: Gör yalnız köməkçidir, ağ əsanızı həmişə özünüzlə götürün.";
-  if (!cfg.apiKey) intro += " Ətraflı təsvir üçün görən köməkçi ayarlarda API açarını daxil etməlidir. Hələlik yalnız yaxın maneələr barədə xəbər verəcəyəm.";
-  firstRun = false;
-  speak(intro);
-
-  loadDetector()
-    .then(() => { if (running) { speak("Maneələri tanıma hazırdır.", {}); detectLoop(); } })
-    .catch(() => speak("Maneələri tanıyan model yüklənmədi. İnternet bağlantısını yoxlayın."));
-  aiLoop();
+  speak("Axtarıram. Telefonu sinə hündürlüyündə tutub yavaş-yavaş sağa və sola çevirin. Dayandırmaq üçün Tap düyməsinə yenidən toxunun.", { urgent: true });
+  if (m) {
+    try { await loadDetector(); if (finding) startDetectLoop(); }
+    catch { if (finding) { finding.mode = "ai"; aiFindLoop(); } }
+  } else aiFindLoop();
 }
-function stopAll() {
-  running = false;
-  clearTimeout(detectTimer);
-  if (aiCtrl) { const c = aiCtrl; aiCtrl = null; c.abort(); }
-  stopCamera();
-  clearBoxes();
-  document.body.classList.remove("on", "danger");
-  dot.textContent = "BAŞLA";
-  dot.setAttribute("aria-label", "Başla. Arxa kameranı açmaq üçün toxunun.");
-  try { wakeLock && wakeLock.release(); } catch {}
+function stopFind(announce) {
+  if (!finding) return;
+  finding = null;
+  $("findBtn").setAttribute("aria-pressed", "false");
+  $("findBtn").setAttribute("aria-label", "Tap. Əşyanı, qapını və ya oturacağı tapır.");
+  if (announce) speak("Axtarış dayandırıldı.", { urgent: true });
+  if (!liveOn && !taskBusy) stopCamera();
 }
-dot.addEventListener("click", () => {
-  vibrate(80);
-  if (running) { stopAll(); speak("Gör dayandırıldı.", { urgent: true }); }
-  else startAll();
+
+const findDlg = $("findDlg");
+$("findGrid").innerHTML = FIND_CHOICES.map(c => `<button class="btn" type="button" data-t="${c}">${c}</button>`).join("");
+$("findGrid").addEventListener("click", e => {
+  const b = e.target.closest("button[data-t]"); if (!b) return;
+  unlockAudio(); findDlg.close(); startFind(b.dataset.t.toLocaleLowerCase("az"));
 });
+$("findVoice").onclick = async () => {
+  unlockAudio(); shutUp(); beep(880, 120);
+  const q = await hear();
+  findDlg.close();
+  if (q) startFind(extractTarget(q.toLocaleLowerCase("az").replace(/[.,!?]/g, "")) || q);
+  else speak("Sizi eşitmədim.", { remember: false });
+};
+$("findClose").onclick = () => findDlg.close();
 
-/* ===================== AYARLAR PƏNCƏRƏSİ ===================== */
+/* ===================== TƏCİLİ KÖMƏK ===================== */
+const sosDlg = $("sosDlg");
+function smsHref(lat, lng) {
+  const msg = "Mənə təcili kömək lazımdır." + (lat ? ` Mənim yerim: https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}` : "");
+  const num = (cfg.sos || "").replace(/[^\d+]/g, "");
+  return `sms:${num}${isIOS ? "&" : "?"}body=${encodeURIComponent(msg)}`;
+}
+function openSOS() {
+  shutUp();
+  $("smsBtn").href = smsHref();
+  if (!sosDlg.open) sosDlg.showModal();
+  vibrate([200, 100, 200]);
+  speak("Təcili kömək. Yuxarıdakı qırmızı düymə 112-yə zəng edir. Ortadakı sarı düymə yaxın adamınıza yerinizi mesajla göndərir. Ən aşağıdakı düymə bu pəncərəni bağlayır.", { urgent: true });
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(
+    p => { $("smsBtn").href = smsHref(p.coords.latitude, p.coords.longitude); }, () => {}, { enableHighAccuracy: true, timeout: 10000 });
+}
+$("smsBtn").addEventListener("click", e => {
+  if (!cfg.sos) { e.preventDefault(); speak("Yaxın adamın telefon nömrəsi ayarlarda daxil edilməyib.", { urgent: true }); }
+});
+$("sosClose").onclick = () => { sosDlg.close(); speak("Təcili kömək pəncərəsi bağlandı.", { urgent: true }); };
+
+/* ===================== DÜYMƏLƏR ===================== */
+dot.addEventListener("click", () => {
+  vibrate(80); unlockAudio();
+  if (liveOn) { stopLive(); speak("Canlı rejim dayandırıldı.", { urgent: true }); } else startLive();
+});
+$("talkBtn").addEventListener("click", talkPressed);
+$("readBtn").addEventListener("click", () => { unlockAudio(); doRead(); });
+$("findBtn").addEventListener("click", () => {
+  unlockAudio();
+  if (finding) { stopFind(true); return; }
+  findDlg.showModal();
+  speak("Nəyi tapım? Siyahıdan seçin və ya Səslə deyin düyməsinə toxunun.", { urgent: true, remember: false });
+});
+$("sosBtn").addEventListener("click", () => { unlockAudio(); openSOS(); });
+
 const dlg = $("settings");
 $("settingsBtn").onclick = () => {
-  $("apiKey").value = cfg.apiKey; $("model").value = cfg.model;
-  $("rate").value = String(cfg.rate); $("pace").value = String(cfg.pace);
+  $("apiKey").value = cfg.apiKey; $("model").value = cfg.model; $("sosNum").value = cfg.sos;
+  $("rate").value = String(cfg.rate); $("pace").value = String(cfg.pace); $("srLang").value = cfg.srLang;
   fillVoiceList(); dlg.showModal();
 };
 $("testVoice").onclick = () => {
+  unlockAudio();
   const uri = $("voiceSel").value;
   voice = allVoices().find(v => v.voiceURI === uri) || allVoices().find(isAz) || allVoices().find(isTr) || null;
-  speak("Salam! Bu, Gör proqramının səsidir. Diqqət! Düz qarşınızda pilləkən var, təxminən üç addım.", { urgent: true });
+  speak("Salam! Bu, proqramın səsidir. Diqqət! Düz qarşınızda pilləkən var, təxminən üç addım.", { urgent: true, remember: false });
 };
 $("closeBtn").onclick = () => { pickVoice(); dlg.close(); };
 $("saveBtn").onclick = () => {
-  cfg.apiKey = $("apiKey").value.trim(); cfg.model = $("model").value;
-  cfg.rate = parseFloat($("rate").value); cfg.pace = parseInt($("pace").value, 10); cfg.voiceURI = $("voiceSel").value;
-  store.set("apiKey", cfg.apiKey); store.set("model2", cfg.model); store.set("rate", cfg.rate);
-  store.set("pace", cfg.pace); store.set("voiceURI", cfg.voiceURI);
+  cfg.apiKey = $("apiKey").value.trim(); cfg.model = $("model").value; cfg.sos = $("sosNum").value.trim();
+  cfg.rate = parseFloat($("rate").value); cfg.pace = parseInt($("pace").value, 10);
+  cfg.voiceURI = $("voiceSel").value; cfg.srLang = $("srLang").value; srFallbackTr = false;
+  store.set("apiKey", cfg.apiKey); store.set("model2", cfg.model); store.set("sos", cfg.sos); store.set("rate", cfg.rate);
+  store.set("pace", cfg.pace); store.set("voiceURI", cfg.voiceURI); store.set("srLang", cfg.srLang);
   pickVoice(); dlg.close();
   speak("Ayarlar yadda saxlanıldı.", { urgent: true });
-  if (running && cfg.apiKey) aiLoop();
+  if (liveOn && cfg.apiKey && !liveAI) { liveAI = true; aiLoop(); }
 };
 </script>
 </body>
